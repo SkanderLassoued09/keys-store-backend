@@ -46,9 +46,6 @@ export class CreateWorkOrderDto {
   @ApiProperty({ example: '60f6c0b3b3d1c12d34e1f456', required: false })
   client?: string;
 
-  @ApiProperty({ example: '60f6c0b3b3d1c12d34e1f789', required: false })
-  machine?: string;
-
   @ApiProperty({ enum: ['pending', 'in-progress', 'done'], default: 'pending' })
   status?: string;
 

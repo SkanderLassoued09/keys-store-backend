@@ -17,7 +17,7 @@ export class ProviderService {
   }
 
   async findAll(): Promise<Provider[]> {
-    return this.providerModel.find().populate('articles machines').exec();
+    return this.providerModel.find().populate('articles').exec();
   }
 
   async findOne(id: string): Promise<Provider> {
@@ -26,7 +26,7 @@ export class ProviderService {
     }
     const provider = await this.providerModel
       .findById(id)
-      .populate('articles machines')
+      .populate('articles')
       .exec();
     if (!provider) {
       throw new NotFoundException(`Provider with id ${id} not found`);
@@ -43,7 +43,7 @@ export class ProviderService {
     }
     const updatedProvider = await this.providerModel
       .findByIdAndUpdate(id, updateProviderDto, { new: true })
-      .populate('articles machines')
+      .populate('articles')
       .exec();
     if (!updatedProvider) {
       throw new NotFoundException(`Provider with id ${id} not found`);

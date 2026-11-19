@@ -8,4 +8,11 @@ export class UpdateSettingsDto {
     default: 0,
   })
   serviceCommissionPercent?: number;
+
+  @ApiProperty({
+    description: 'Global commission % applied to every article sale',
+    required: false,
+    default: 0,
+  })
+  articleCommissionPercent?: number;
 }

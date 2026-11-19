@@ -22,18 +22,4 @@ export class CreateProviderDto {
     required: false,
   })
   articles?: string[];
-
-  @ApiProperty({
-    description: 'Array of Machine IDs',
-    type: [String],
-    required: false,
-  })
-  machines?: string[];
-
-  @ApiProperty({
-    description: 'Array of Bill IDs',
-    type: [String],
-    required: false,
-  })
-  bills?: string[];
 }

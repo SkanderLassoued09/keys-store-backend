@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Provider } from 'src/provider/entities/provider.entity';
@@ -54,6 +58,37 @@ export class ArticleService {
     return await createdArticle.save();
   }
 
+  async createMany(articles: CreateArticleDto[]): Promise<Article[]> {
+    if (!Array.isArray(articles) || articles.length === 0) {
+      throw new BadRequestException('Aucun article à créer.');
+    }
+    if (articles.length > 200) {
+      throw new BadRequestException('200 articles maximum par création.');
+    }
+    // insertMany validates every doc first; ordered → stops on the first bad one.
+    return (await this.articleModel.insertMany(articles, {
+      ordered: true,
+    })) as any;
+  }
+
+  async setFamilyPrices(body: {
+    family: string;
+    purchasePrice: number;
+    sellingPrice: number;
+  }): Promise<{ matched: number; modified: number }> {
+    const family = String(body?.family ?? '').trim();
+    const purchasePrice = Number(body?.purchasePrice);
+    const sellingPrice = Number(body?.sellingPrice);
+    if (!family) throw new BadRequestException('Famille requise.');
+    if (!(purchasePrice >= 0) || !(sellingPrice >= 0)) {
+      throw new BadRequestException('Prix invalides.');
+    }
+    const res = await this.articleModel
+      .updateMany({ family }, { $set: { purchasePrice, sellingPrice } })
+      .exec();
+    return { matched: res.matchedCount, modified: res.modifiedCount };
+  }
+
   async findAll(): Promise<any[]> {
     const articles = await this.articleModel.find().lean().exec();
     const nameById = await this.resolveFournisseurMap(
@@ -80,10 +115,7 @@ export class ArticleService {
     };
   }
 
-  async update(
-    id: string,
-    updateArticleDto: UpdateArticleDto,
-  ): Promise<any> {
+  async update(id: string, updateArticleDto: UpdateArticleDto): Promise<any> {
     if (!Types.ObjectId.isValid(id)) {
       throw new NotFoundException(`Article with id ${id} not found`);
     }
@@ -99,7 +131,10 @@ export class ArticleService {
     ]);
     return {
       ...updatedArticle,
-      fournisseur: this.resolveFournisseur(updatedArticle.fournisseur, nameById),
+      fournisseur: this.resolveFournisseur(
+        updatedArticle.fournisseur,
+        nameById,
+      ),
     };
   }
 

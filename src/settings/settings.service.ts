@@ -17,6 +17,7 @@ export class SettingsService {
     if (!settings) {
       settings = await this.settingsModel.create({
         serviceCommissionPercent: 0,
+        articleCommissionPercent: 0,
       });
     }
     return settings;
@@ -28,6 +29,12 @@ export class SettingsService {
       sanitized.serviceCommissionPercent = Math.max(
         0,
         Number(updateSettingsDto.serviceCommissionPercent) || 0,
+      );
+    }
+    if (updateSettingsDto.articleCommissionPercent !== undefined) {
+      sanitized.articleCommissionPercent = Math.max(
+        0,
+        Number(updateSettingsDto.articleCommissionPercent) || 0,
       );
     }
     return this.settingsModel

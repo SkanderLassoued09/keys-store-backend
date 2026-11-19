@@ -203,10 +203,19 @@ export class AnalyticsService {
           },
         },
         // Join the parent article for purchase cost / real category / supplier.
+        // `article` is stored as a string id; articles._id is an ObjectId, so
+        // convert first or the join silently matches nothing (cost = 0).
+        {
+          $addFields: {
+            _artId: {
+              $convert: { input: '$article', to: 'objectId', onError: null, onNull: null },
+            },
+          },
+        },
         {
           $lookup: {
             from: 'articles',
-            localField: 'article',
+            localField: '_artId',
             foreignField: '_id',
             as: '_art',
           },

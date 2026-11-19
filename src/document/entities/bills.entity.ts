@@ -1,18 +1,41 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
-import { Employee } from 'src/employee/entities/employee.entity';
-import { Provider } from 'src/provider/entities/provider.entity';
 
+export const DOCUMENT_TYPES = ['BL', 'BC', 'FACTURE'] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
+// A tracked business document (bon de livraison, bon de commande, facture)
+// attached to exactly one client OR one supplier, with an optional scanned file.
 @Schema({ timestamps: true })
 export class Bills extends Document {
-  @Prop({ required: true })
-  title: string;
-  @Prop({ required: true })
-  description: string;
-  @Prop({ required: true })
-  type: string;
-  @Prop({ type: Types.ObjectId, ref: 'Fournisseur' })
-  fournisseur: Provider;
+  @Prop({ type: String, required: true, enum: DOCUMENT_TYPES })
+  type: DocumentType;
+
+  @Prop()
+  number: string;
+
+  @Prop({ default: () => new Date() })
+  date: Date;
+
+  @Prop({ min: 0 })
+  amount: number;
+
+  @Prop()
+  notes: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'Client', index: true })
+  client: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Provider', index: true })
+  provider: Types.ObjectId;
+
+  // ponytail: file stored inline as a base64 data URI (Mongo 16MB doc cap →
+  // ~10MB files). Move to disk/S3 storage if files get bigger or numerous.
+  @Prop()
+  fileName: string;
+
+  @Prop()
+  fileData: string;
 }
 
 export const Billsschema = SchemaFactory.createForClass(Bills);

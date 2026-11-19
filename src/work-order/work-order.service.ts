@@ -8,6 +8,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Article } from 'src/article/entities/article.entity';
+import { Settings } from 'src/settings/entities/settings.entity';
 import { CreateWorkOrderDto } from './dto/create-work-order.dto';
 import { UpdateWorkOrderDto } from './dto/update-work-order.dto';
 import { WorkOrder } from './entities/work-order.entity';
@@ -19,6 +20,8 @@ export class WorkOrderService {
     private readonly workOrderModel: Model<WorkOrder>,
     @InjectModel(Article.name)
     private readonly articleModel: Model<Article>,
+    @InjectModel(Settings.name)
+    private readonly settingsModel: Model<Settings>,
   ) {}
 
   async create(
@@ -32,7 +35,10 @@ export class WorkOrderService {
     }
   }
 
-  async findAll(filters?: { from?: string; to?: string }): Promise<WorkOrder[] | any> {
+  async findAll(filters?: {
+    from?: string;
+    to?: string;
+  }): Promise<WorkOrder[] | any> {
     try {
       const query: Record<string, any> = {};
       if (filters?.from || filters?.to) {
@@ -55,7 +61,7 @@ export class WorkOrderService {
 
       return this.workOrderModel
         .find(query)
-        .populate('employee client machine')
+        .populate('employee client')
         .sort({ createdAt: -1 })
         .exec();
     } catch (error) {
@@ -109,10 +115,17 @@ export class WorkOrderService {
     }
 
     const decremented: Array<{ id: string; qty: number }> = [];
-    // Per-article commission % captured during the decrement loop. The
-    // updated doc returned by findOneAndUpdate is authoritative — it carries
-    // the article's CURRENT commissionPercent at sale time.
-    const articlePercentById = new Map<string, number>();
+    // Commission rates are global (Settings): one for articles, one for
+    // services. Read once per sale so every line gets the same rate.
+    const settings = await this.settingsModel.findOne().lean().exec();
+    const articlePercent = Math.max(
+      0,
+      Number(settings?.articleCommissionPercent ?? 0),
+    );
+    const servicePercent = Math.max(
+      0,
+      Number(settings?.serviceCommissionPercent ?? 0),
+    );
     const rollback = async () => {
       for (const { id, qty } of decremented) {
         try {
@@ -145,9 +158,7 @@ export class WorkOrderService {
             .exec();
           await rollback();
           if (!existing) {
-            throw new NotFoundException(
-              `Article introuvable (id: ${id}).`,
-            );
+            throw new NotFoundException(`Article introuvable (id: ${id}).`);
           }
           throw new ConflictException(
             `Stock magasin insuffisant pour: ${existing.name} (disponible: ${existing.shopQuantity}, demandé: ${qty}).`,
@@ -155,21 +166,15 @@ export class WorkOrderService {
         }
 
         decremented.push({ id, qty });
-        articlePercentById.set(
-          String(updated._id),
-          Number((updated as any).commissionPercent ?? 0),
-        );
       }
 
-      // Snapshot commission per line: articles use the parent Article's
-      // current rate (authoritative); services trust the modal payload.
+      // Snapshot the global rate onto each line (articles vs services);
+      // client-sent percentages are ignored.
       // calculatedPrime is always recomputed server-side to prevent
       // tampering and keep reports honest.
       const enriched = entries.map((e) => {
         const isService = e?.entryType === 'service';
-        const percent = isService
-          ? Math.max(0, Number(e?.commissionPercent ?? 0))
-          : (articlePercentById.get(String(e?.article)) ?? 0);
+        const percent = isService ? servicePercent : articlePercent;
         const price = Number(e?.price ?? 0);
         const calculatedPrime =
           Math.round(((price * percent) / 100) * 1000) / 1000;
@@ -187,7 +192,11 @@ export class WorkOrderService {
     } catch (err) {
       // Compensate any successful decrements before propagating.
       // (If the error originated inside the loop, rollback already ran.)
-      if (decremented.length && !(err instanceof ConflictException) && !(err instanceof NotFoundException)) {
+      if (
+        decremented.length &&
+        !(err instanceof ConflictException) &&
+        !(err instanceof NotFoundException)
+      ) {
         await rollback();
       }
       throw err;
@@ -201,7 +210,7 @@ export class WorkOrderService {
       }
       const workOrder = await this.workOrderModel
         .findById(id)
-        .populate('employee client machine')
+        .populate('employee client')
         .exec();
       if (!workOrder) {
         throw new NotFoundException(`WorkOrder with id ${id} not found`);
@@ -222,7 +231,7 @@ export class WorkOrderService {
       }
       const updatedWorkOrder = await this.workOrderModel
         .findByIdAndUpdate(id, updateWorkOrderDto, { new: true })
-        .populate('employee client machine')
+        .populate('employee client')
         .exec();
       if (!updatedWorkOrder) {
         throw new NotFoundException(`WorkOrder with id ${id} not found`);

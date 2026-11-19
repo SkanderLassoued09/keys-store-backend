@@ -4,10 +4,12 @@ import { Document, Types } from 'mongoose';
 import { Article } from 'src/article/entities/article.entity';
 import { Client } from 'src/client/entities/client.entity';
 import { Employee } from 'src/employee/entities/employee.entity';
-import { Machine } from 'src/machine/entities/machine.entity';
 
 export type WorkOrderEntryType = 'article' | 'service';
-export type WorkOrderTransactionType = 'SALE' | 'RETURN_REPLACED' | 'RETURN_REFUNDED';
+export type WorkOrderTransactionType =
+  | 'SALE'
+  | 'RETURN_REPLACED'
+  | 'RETURN_REFUNDED';
 
 @Schema({ timestamps: true })
 export class WorkOrder extends Document {
@@ -37,7 +39,10 @@ export class WorkOrder extends Document {
   @Prop({ enum: ['article', 'service'], default: 'article' })
   entryType: WorkOrderEntryType;
 
-  @Prop({ enum: ['SALE', 'RETURN_REPLACED', 'RETURN_REFUNDED'], default: 'SALE' })
+  @Prop({
+    enum: ['SALE', 'RETURN_REPLACED', 'RETURN_REFUNDED'],
+    default: 'SALE',
+  })
   transactionType: WorkOrderTransactionType;
 
   @Prop({ type: Types.ObjectId, ref: 'Article', default: null })
@@ -49,12 +54,12 @@ export class WorkOrder extends Document {
   @Prop({ type: Types.ObjectId, ref: 'Client' })
   client: Client;
 
-  @Prop({ type: Types.ObjectId, ref: 'Machine', default: null })
-  machine: Machine;
-
   // Service lifecycle. Article sales ignore this (their outcome is Vendu /
   // Retourné, derived from transactionType/refunded on the frontend).
-  @Prop({ enum: ['pending', 'in-progress', 'done', 'cancelled'], default: 'pending' })
+  @Prop({
+    enum: ['pending', 'in-progress', 'done', 'cancelled'],
+    default: 'pending',
+  })
   status: string;
 
   // Snapshotted at sale time. For article entries, copied from the parent

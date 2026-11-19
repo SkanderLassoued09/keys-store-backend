@@ -7,6 +7,11 @@ import { Document } from 'mongoose';
 export class Settings extends Document {
   @Prop({ default: 0, min: 0 })
   serviceCommissionPercent: number;
+
+  // Global commission % applied to every article sale (replaces the old
+  // per-article rate).
+  @Prop({ default: 0, min: 0 })
+  articleCommissionPercent: number;
 }
 
 export const SettingsSchema = SchemaFactory.createForClass(Settings);

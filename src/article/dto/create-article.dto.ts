@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateArticleDto {
+  @ApiProperty({ required: false, description: "Nom de famille (groupe), e.g. 'UL' for UL50/UL51" })
+  family?: string;
+
   @ApiProperty({ description: 'Name of the article' })
   name: string;
 
@@ -27,7 +30,8 @@ export class CreateArticleDto {
   fournisseur?: string;
 
   @ApiProperty({
-    description: 'Type of article (legacy classification, kept for POS grouping)',
+    description:
+      'Type of article (legacy classification, kept for POS grouping)',
     required: false,
   })
   type?: string;
@@ -52,11 +56,4 @@ export class CreateArticleDto {
     required: false,
   })
   featured?: boolean;
-
-  @ApiProperty({
-    description: 'Employee commission % applied per sale (e.g. 1, 1.5, 2.25)',
-    default: 0,
-    required: false,
-  })
-  commissionPercent?: number;
 }

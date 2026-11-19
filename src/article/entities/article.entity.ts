@@ -11,6 +11,11 @@ export class Article {
   @Prop({ required: true })
   name: string;
 
+  // Family ("nom de famille") groups models of the same product line, e.g.
+  // family "UL" → UL50, UL51, UL52. Optional so older articles still load.
+  @Prop({ trim: true, index: true })
+  family?: string;
+
   @Prop()
   reference?: string;
 
@@ -47,11 +52,6 @@ export class Article {
   // Admin-toggled flag for the order-service "quick access" banner.
   @Prop({ default: false })
   featured: boolean;
-
-  // Employee commission percentage (e.g. 1, 1.5, 2.25). Snapshotted onto each
-  // WorkOrder line at sale time so historical orders preserve their rate.
-  @Prop({ default: 0, min: 0 })
-  commissionPercent: number;
 
   @Prop({
     // enum: [

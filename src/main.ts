@@ -2,11 +2,14 @@
 // other module (AppModule → Mongoose/auth) reads it.
 import './load-env';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Documents (BL/BC/invoices) upload files as base64 JSON — raise the 100kb default.
+  app.useBodyParser('json', { limit: '15mb' });
 
   const config = new DocumentBuilder()
     .setTitle('My Service API')

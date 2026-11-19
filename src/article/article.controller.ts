@@ -26,6 +26,29 @@ export class ArticleController {
     return this.articleService.create(createArticleDto);
   }
 
+  // Create many models of one family at once (e.g. VAC1 … VAC33).
+  @Post('bulk')
+  @ApiOperation({ summary: 'Create several articles in one request' })
+  createMany(@Body() body: { articles: CreateArticleDto[] }) {
+    return this.articleService.createMany(body?.articles);
+  }
+
+  // Same prices for a whole family (e.g. every VAC* key).
+  @Patch('family-prices')
+  @ApiOperation({
+    summary: 'Set purchase/selling price on every article of a family',
+  })
+  setFamilyPrices(
+    @Body()
+    body: {
+      family: string;
+      purchasePrice: number;
+      sellingPrice: number;
+    },
+  ) {
+    return this.articleService.setFamilyPrices(body);
+  }
+
   @Get()
   @ApiOperation({ summary: 'Get all articles' })
   @ApiResponse({
