@@ -1,0 +1,30 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Roles } from '../auth/auth.decorators';
+import { InventoryItemsService } from './inventory-items.service';
+
+// Reads and stock movements: admin + employee. Create / edit / delete: admin.
+@ApiTags('Article unique')
+@Controller('article-unique')
+export class ArticleUniqueController {
+  constructor(private readonly service: InventoryItemsService) {}
+
+  @Get() findAll() { return this.service.findUniques(); }
+  @Roles('admin') @Post() create(@Body() body: any) { return this.service.createUnique(body); }
+  @Roles('admin') @Put(':id') update(@Param('id') id: string, @Body() body: any) { return this.service.updateUnique(id, body); }
+  @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeUnique(id); }
+}
+
+@ApiTags('Shop supply')
+@Controller('shop-supply')
+export class ShopSupplyController {
+  constructor(private readonly service: InventoryItemsService) {}
+
+  @Get() findAll(@Query('status') status?: string) { return this.service.findSupplies(status); }
+  @Get('worth') worth() { return this.service.worth(); }
+  @Patch(':id/move') move(@Param('id') id: string, @Body() body: { quantity: number }) { return this.service.moveSupply(id, body?.quantity); }
+  @Patch(':id/adjust') adjust(@Param('id') id: string, @Body() body: { delta: number }) { return this.service.adjustSupply(id, body?.delta); }
+  @Roles('admin') @Post() create(@Body() body: any) { return this.service.createSupply(body); }
+  @Roles('admin') @Put(':id') update(@Param('id') id: string, @Body() body: any) { return this.service.updateSupply(id, body); }
+  @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeSupply(id); }
+}

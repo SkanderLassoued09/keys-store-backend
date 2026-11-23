@@ -17,6 +17,7 @@ import { WorkTaskModule } from './work-task/work-task.module';
 import { SettingsModule } from './settings/settings.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { AuthModule } from './auth/auth.module';
+import { InventoryItemsModule } from './inventory-items/inventory-items.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AuthModule } from './auth/auth.module';
     SettingsModule,
     AnalyticsModule,
     AuthModule,
+    InventoryItemsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
