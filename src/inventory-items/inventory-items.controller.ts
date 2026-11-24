@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@
 import { ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/auth.decorators';
 import { InventoryItemsService } from './inventory-items.service';
+import { InventoryOptionsService } from './inventory-options.service';
 
 // Reads and stock movements: admin + employee. Create / edit / delete: admin.
 @ApiTags('Article unique')
@@ -27,4 +28,16 @@ export class ShopSupplyController {
   @Roles('admin') @Post() create(@Body() body: any) { return this.service.createSupply(body); }
   @Roles('admin') @Put(':id') update(@Param('id') id: string, @Body() body: any) { return this.service.updateSupply(id, body); }
   @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeSupply(id); }
+}
+
+// Emplacements + categories of uniques / supplies. Anyone logged in reads; admin manages.
+@ApiTags('Inventory options')
+@Controller('inventory-option')
+export class InventoryOptionController {
+  constructor(private readonly service: InventoryOptionsService) {}
+
+  @Get() findAll(@Query('type') type: string) { return this.service.findAll(type); }
+  @Roles('admin') @Post() create(@Body() body: { type: string; name: string }) { return this.service.create(body); }
+  @Roles('admin') @Put(':id') rename(@Param('id') id: string, @Body() body: { name: string }) { return this.service.rename(id, body?.name); }
+  @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.remove(id); }
 }

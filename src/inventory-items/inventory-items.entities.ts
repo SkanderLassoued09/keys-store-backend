@@ -30,3 +30,19 @@ export class ShopSupply extends Document {
 export const ShopSupplySchema = SchemaFactory.createForClass(ShopSupply);
 // One row per (supply, location) so a move can upsert its counterpart safely.
 ShopSupplySchema.index({ name: 1, category: 1, status: 1 }, { unique: true });
+
+// Managed lists the inventory forms pick from. Items store the option NAME
+// (not the id), so renaming an option rewrites it on every item that uses it.
+//   LOCATION        → Article.emplacement, ArticleUnique/ShopSupply.emplacements
+//   UNIQUE_CATEGORY → ArticleUnique.category
+//   SUPPLY_CATEGORY → ShopSupply.category
+export const OPTION_TYPES = ['LOCATION', 'UNIQUE_CATEGORY', 'SUPPLY_CATEGORY'] as const;
+export type OptionType = (typeof OPTION_TYPES)[number];
+
+@Schema({ timestamps: true })
+export class InventoryOption extends Document {
+  @Prop({ type: String, required: true, enum: OPTION_TYPES }) type: OptionType;
+  @Prop({ required: true, trim: true }) name: string;
+}
+export const InventoryOptionSchema = SchemaFactory.createForClass(InventoryOption);
+InventoryOptionSchema.index({ type: 1, name: 1 }, { unique: true, collation: { locale: 'fr', strength: 2 } });

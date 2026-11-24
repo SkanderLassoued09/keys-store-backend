@@ -16,6 +16,10 @@ export class Article {
   @Prop({ trim: true, index: true })
   family?: string;
 
+  // Storage location, one of the managed LOCATION options (see inventory-items).
+  @Prop({ trim: true, index: true })
+  emplacement?: string;
+
   @Prop()
   reference?: string;
 
