@@ -46,9 +46,28 @@ if (-not (Test-Path $EnvFile)) {
 
 # 3) MongoDB: Docker container (port 27018) if Docker is installed, else a local MongoDB service
 if (Get-Command docker -ErrorAction SilentlyContinue) {
-  docker network create hostglobal 2>$null | Out-Null
-  Push-Location $BE; docker compose -f docker-compose-mongo.yml up -d; Pop-Location
-  Write-Host 'MongoDB container up (restart: unless-stopped). In Docker Desktop: Settings > General > "Start Docker Desktop when you sign in".'
+  # Windows PowerShell treats docker's stderr as a fatal error under 'Stop'; relax it for docker calls.
+  $ErrorActionPreference = 'Continue'
+  cmd /c "docker info >nul 2>&1"
+  if ($LASTEXITCODE -ne 0) {
+    $dd = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if (-not (Test-Path $dd)) { $ErrorActionPreference = 'Stop'; throw 'Docker is installed but not running, and Docker Desktop.exe was not found. Start Docker Desktop manually, then run this script again.' }
+    Write-Host 'Starting Docker Desktop (can take 1-2 minutes)...'
+    Start-Process $dd
+    $ok = $false
+    for ($i = 0; $i -lt 60; $i++) { Start-Sleep 5; cmd /c "docker info >nul 2>&1"; if ($LASTEXITCODE -eq 0) { $ok = $true; break } }
+    if (-not $ok) { $ErrorActionPreference = 'Stop'; throw 'Docker Desktop did not start within 5 minutes. Open it manually, wait until it says "Engine running", then run this script again.' }
+  }
+  cmd /c "docker network create hostglobal >nul 2>&1"
+  Push-Location $BE; cmd /c "docker compose -f docker-compose-mongo.yml up -d 2>&1"; $mongoExit = $LASTEXITCODE; Pop-Location
+  $ErrorActionPreference = 'Stop'
+  if ($mongoExit -ne 0) { throw 'MongoDB container failed to start (see the docker output above).' }
+  # Make Docker Desktop start automatically at sign-in so MongoDB comes back after reboot.
+  $sf = Join-Path $env:APPDATA 'Docker\settings-store.json'; if (-not (Test-Path $sf)) { $sf = Join-Path $env:APPDATA 'Docker\settings.json' }
+  if (Test-Path $sf) {
+    try { $j = Get-Content $sf -Raw | ConvertFrom-Json; if ($j.PSObject.Properties['AutoStart']) { $j.AutoStart = $true } else { $j | Add-Member AutoStart $true }; $j | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 $sf } catch {}
+  }
+  Write-Host 'MongoDB container up (restart: unless-stopped). Docker Desktop set to start at sign-in.'
 } elseif (Get-Service MongoDB -ErrorAction SilentlyContinue) {
   sc.exe config MongoDB start= auto | Out-Null
   sc.exe failure MongoDB reset= 86400 actions= restart/10000/restart/30000/restart/60000 | Out-Null
