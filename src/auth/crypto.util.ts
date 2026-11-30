@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import * as bcrypt from 'bcryptjs';
 
 // Zero-dependency auth primitives built on Node's crypto: scrypt password
 // hashing + a minimal HS256 JWT. Chosen so the app needs no extra npm packages
@@ -12,7 +13,17 @@ export function hashPassword(plain: string): string {
 }
 
 export function verifyPassword(plain: string, stored: string): boolean {
-  if (!stored || !stored.includes(':')) return false;
+  if (!stored) return false;
+  // Accounts created by other tools on the shared DB use bcrypt ($2a$/$2b$/$2y$).
+  // Verify them as-is (no rehash: the other tools must keep working).
+  if (/^\$2[aby]\$\d{2}\$/.test(stored)) {
+    try {
+      return bcrypt.compareSync(plain, stored);
+    } catch {
+      return false;
+    }
+  }
+  if (!stored.includes(':')) return false;
   const [salt, hash] = stored.split(':');
   const derived = scryptSync(plain, salt, 64);
   const hashBuf = Buffer.from(hash, 'hex');
