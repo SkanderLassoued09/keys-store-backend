@@ -100,8 +100,12 @@ foreach ($p in 3000, 4200) {
   }
 }
 
-$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress
+# Real LAN IP = the adapter that has a default gateway (skips Docker/WSL/Hyper-V virtual adapters).
+$ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1).IPv4Address.IPAddress
+if (-not $ip) { $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike 'vEthernet*' } | Select-Object -First 1).IPAddress }
 Write-Host ''
-Write-Host "Installed. The first build takes a few minutes. Then open http://$($ip):4200" -ForegroundColor Green
+Write-Host "Installed. The first build takes a few minutes (watch the log below)." -ForegroundColor Green
+Write-Host "  On this laptop : http://localhost:4200" -ForegroundColor Green
+Write-Host "  Other devices  : http://$($ip):4200  (same Wi-Fi)" -ForegroundColor Green
 Write-Host "  Status : sc query $Svc"
 Write-Host "  Logs   : $Logs\keys-store.log"
