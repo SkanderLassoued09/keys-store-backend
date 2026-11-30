@@ -8,17 +8,13 @@ export type ArticleDocument = HydratedDocument<Article>;
 
 @Schema({ timestamps: true })
 export class Article {
-  // Family ("nom de famille") groups models of the same product line, e.g.
-  // family "UL" → UL50, UL51, UL52. Optional so older articles still load.
-  @Prop({ trim: true, index: true })
-  family?: string;
-
   // Storage location, one of the managed LOCATION options (see inventory-items).
   @Prop({ trim: true, index: true })
   emplacement?: string;
 
   // The article's identifier everywhere (lists, POS, search), e.g. "UL12".
-  // Replaces the former `name` field; unique per family (see ArticleService).
+  // Replaces the former `name` field; unique per sub-category (see ArticleService).
+  // Articles are grouped by sub-category (e.g. Pile › Maxell → 2032, 2025…).
   @Prop({ required: true, trim: true, index: true })
   reference: string;
 

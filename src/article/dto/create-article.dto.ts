@@ -1,8 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateArticleDto {
-  @ApiProperty({ required: false, description: "Nom de famille (groupe), e.g. 'UL' for UL50/UL51" })
-  family?: string;
   emplacement?: string;
 
   @ApiProperty({ description: "Article reference (its identifier), e.g. 'UL12'" })

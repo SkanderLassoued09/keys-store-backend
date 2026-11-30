@@ -161,8 +161,8 @@ export class ArticleReturnService {
     return this.returnModel
       .find()
       .sort({ returnDate: -1, createdAt: -1 })
-      .populate('originalArticle', 'reference family type')
-      .populate('replacementArticle', 'reference family type')
+      .populate('originalArticle', 'reference type')
+      .populate('replacementArticle', 'reference type')
       .populate('employee', 'firstName lastName')
       .populate('originalWorkOrder', 'name customerName quantity price refunded')
       .exec();
@@ -172,8 +172,8 @@ export class ArticleReturnService {
     this.validateObjectId(id, 'Retour introuvable.');
     const articleReturn = await this.returnModel
       .findById(id)
-      .populate('originalArticle', 'reference family type')
-      .populate('replacementArticle', 'reference family type')
+      .populate('originalArticle', 'reference type')
+      .populate('replacementArticle', 'reference type')
       .populate('employee', 'firstName lastName')
       .populate('originalWorkOrder', 'name customerName quantity price refunded')
       .exec();

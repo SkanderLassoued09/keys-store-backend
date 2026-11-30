@@ -104,7 +104,7 @@ export class EmployeeLedgerService {
       .find()
       .sort({ date: -1, createdAt: -1 })
       .populate('employee', 'firstName lastName')
-      .populate('article', 'reference family')
+      .populate('article', 'reference')
       .exec();
   }
 
@@ -115,7 +115,7 @@ export class EmployeeLedgerService {
     const entry = await this.ledgerModel
       .findById(id)
       .populate('employee', 'firstName lastName')
-      .populate('article', 'reference family')
+      .populate('article', 'reference')
       .exec();
     if (!entry) {
       throw new NotFoundException(`Ledger entry ${id} not found`);

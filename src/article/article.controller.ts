@@ -26,27 +26,27 @@ export class ArticleController {
     return this.articleService.create(createArticleDto);
   }
 
-  // Create many models of one family at once (e.g. VAC1 … VAC33).
+  // Create many references at once (ul1 … ul10, or UL50, UL55, UL7).
   @Post('bulk')
   @ApiOperation({ summary: 'Create several articles in one request' })
   createMany(@Body() body: { articles: CreateArticleDto[] }) {
     return this.articleService.createMany(body?.articles);
   }
 
-  // Same prices for a whole family (e.g. every VAC* key).
-  @Patch('family-prices')
+  // Same prices for a whole sub-category (e.g. every Maxell battery).
+  @Patch('sub-category-prices')
   @ApiOperation({
-    summary: 'Set purchase/selling price on every article of a family',
+    summary: 'Set purchase/selling price on every article of a sub-category',
   })
-  setFamilyPrices(
+  setSubCategoryPrices(
     @Body()
     body: {
-      family: string;
+      subCategory: string;
       purchasePrice: number;
       sellingPrice: number;
     },
   ) {
-    return this.articleService.setFamilyPrices(body);
+    return this.articleService.setSubCategoryPrices(body);
   }
 
   @Get()

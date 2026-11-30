@@ -80,7 +80,7 @@ export class StockTransferService {
     return this.transferModel
       .find()
       .sort({ createdAt: -1 })
-      .populate('article', 'reference family')
+      .populate('article', 'reference')
       .populate('employee', 'firstName lastName')
       .exec();
   }

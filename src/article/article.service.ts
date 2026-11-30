@@ -14,7 +14,6 @@ import { UpdateArticleDto } from './dto/update-article.dto';
 import { Article } from './entities/article.entity';
 
 const escapeRegex = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const familyKey = (f: unknown) => String(f ?? '').trim().toLowerCase();
 
 @Injectable()
 export class ArticleService implements OnModuleInit {
@@ -108,31 +107,46 @@ export class ArticleService implements OnModuleInit {
         out[k] = n;
       }
     }
-    if (out.family !== undefined) out.family = String(out.family ?? '').trim();
+    delete out.family; // "Nom de famille" removed: articles are grouped by sub-category
+    for (const k of ['category', 'subCategory']) if (out[k] === '') out[k] = null;
     if (out.emplacement !== undefined) out.emplacement = String(out.emplacement ?? '').trim();
     return out;
   }
 
-  // A reference is unique inside its family ("4913" may exist in Printy and Imprint).
-  private async assertFreeReferences(items: { reference: string; family?: string }[], exceptId?: string) {
+  // A reference is unique inside its sub-category (or its category when it has
+  // none): "4913" may exist under Trodat Printy and Trodat Imprint.
+  private scopeOf(it: { subCategory?: any; category?: any }) {
+    // Ids are stored as strings by this schema (older rows may hold ObjectIds): match both.
+    const id = (v: any) => {
+      const str = v ? String(v?._id ?? v) : '';
+      return Types.ObjectId.isValid(str) ? str : null;
+    };
+    const anyForm = (str: string) => ({ $in: [str, new Types.ObjectId(str)] });
+    const none = { $in: [null, ''] };
+    const sub = id(it.subCategory);
+    const cat = id(it.category);
+    if (sub) return { key: `s:${sub}`, filter: { subCategory: anyForm(sub) } };
+    if (cat) return { key: `c:${cat}`, filter: { category: anyForm(cat), subCategory: none } };
+    return { key: '-', filter: { category: none, subCategory: none } };
+  }
+
+  private async assertFreeReferences(items: { reference: string; subCategory?: any; category?: any }[], exceptId?: string) {
     const seen = new Set<string>();
     for (const it of items) {
-      const key = `${familyKey(it.family)}|${it.reference.toLowerCase()}`;
+      const key = `${this.scopeOf(it).key}|${it.reference.toLowerCase()}`;
       if (seen.has(key)) throw new ConflictException(`Référence en double dans la série : « ${it.reference} ».`);
       seen.add(key);
     }
     const or = items.map((it) => ({
       reference: { $regex: `^${escapeRegex(it.reference)}$`, $options: 'i' },
-      family: familyKey(it.family)
-        ? { $regex: `^${escapeRegex(String(it.family).trim())}$`, $options: 'i' }
-        : { $in: [null, ''] },
+      ...this.scopeOf(it).filter,
     }));
     const filter: any = { $or: or };
     if (exceptId) filter._id = { $ne: new Types.ObjectId(exceptId) };
-    const taken = await this.articleModel.find(filter).select('reference family').limit(20).lean().exec();
+    const taken = await this.articleModel.find(filter).select('reference').limit(20).lean().exec();
     if (taken.length) {
       const list = taken.map((t: any) => t.reference).join(', ');
-      throw new ConflictException(`Référence(s) déjà utilisée(s) dans cette famille : ${list}.`);
+      throw new ConflictException(`Référence(s) déjà utilisée(s) dans cette sous-catégorie : ${list}.`);
     }
   }
 
@@ -143,7 +157,7 @@ export class ArticleService implements OnModuleInit {
   }
 
   // Batch from a reference range (UL1 … UL10): the client sends one entry per
-  // reference, each with its own prices; family / emplacement / category are
+  // reference, each with its own prices; emplacement / category / sub-category are
   // shared by the whole batch.
   async createMany(articles: CreateArticleDto[]): Promise<Article[]> {
     if (!Array.isArray(articles) || articles.length === 0) {
@@ -160,20 +174,23 @@ export class ArticleService implements OnModuleInit {
     })) as any;
   }
 
-  async setFamilyPrices(body: {
-    family: string;
+  async setSubCategoryPrices(body: {
+    subCategory: string;
     purchasePrice: number;
     sellingPrice: number;
   }): Promise<{ matched: number; modified: number }> {
-    const family = String(body?.family ?? '').trim();
+    const subCategory = String(body?.subCategory ?? '').trim();
     const purchasePrice = Number(body?.purchasePrice);
     const sellingPrice = Number(body?.sellingPrice);
-    if (!family) throw new BadRequestException('Famille requise.');
+    if (!Types.ObjectId.isValid(subCategory)) throw new BadRequestException('Sous-catégorie requise.');
     if (!(purchasePrice >= 0) || !(sellingPrice >= 0)) {
       throw new BadRequestException('Prix invalides.');
     }
     const res = await this.articleModel
-      .updateMany({ family }, { $set: { purchasePrice, sellingPrice } })
+      .updateMany(
+        { subCategory: { $in: [subCategory, new Types.ObjectId(subCategory)] } },
+        { $set: { purchasePrice, sellingPrice } },
+      )
       .exec();
     return { matched: res.matchedCount, modified: res.modifiedCount };
   }
@@ -209,11 +226,17 @@ export class ArticleService implements OnModuleInit {
       throw new NotFoundException(`Article with id ${id} not found`);
     }
     const data = this.clean(updateArticleDto, true);
-    if (data.reference !== undefined || data.family !== undefined) {
-      const current = await this.articleModel.findById(id).select('reference family').lean().exec();
+    if (data.reference !== undefined || data.category !== undefined || data.subCategory !== undefined) {
+      const current: any = await this.articleModel.findById(id).select('reference category subCategory').lean().exec();
       if (!current) throw new NotFoundException(`Article with id ${id} not found`);
       await this.assertFreeReferences(
-        [{ reference: data.reference ?? current.reference, family: data.family ?? current.family }],
+        [
+          {
+            reference: data.reference ?? current.reference,
+            category: data.category !== undefined ? data.category : current.category,
+            subCategory: data.subCategory !== undefined ? data.subCategory : current.subCategory,
+          },
+        ],
         id,
       );
     }
