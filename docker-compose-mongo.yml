@@ -3,6 +3,8 @@ services:
   mongodb:
     image: mongo:6.0
     container_name: mongodb
+    # Back up automatically after a reboot / Docker restart (Keys Store service setup).
+    restart: unless-stopped
     volumes:
       - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
       - ./database:/data/db # Correct persistent path

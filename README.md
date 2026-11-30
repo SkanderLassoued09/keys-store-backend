@@ -96,3 +96,8 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+
+## Run as a service (auto start on boot + auto update after `git pull`)
+
+See [`ops/README.md`](ops/README.md): one install command per PC, then every `git pull` goes live by itself.

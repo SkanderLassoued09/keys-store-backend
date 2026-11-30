@@ -71,3 +71,10 @@ dist.root-old/
 # Local run logs
 run-be.log
 run-fe.log
+
+# Keys Store supervisor runtime files
+ops/logs/
+ops/.state.json
+dist.next/
+dist.old/
+tsconfig.supervisor.json
