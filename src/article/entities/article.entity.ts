@@ -18,6 +18,11 @@ export class Article {
   @Prop({ required: true, trim: true, index: true })
   reference: string;
 
+  // Brand shown as "Marque" (free text, e.g. Trodat, Maxell). Old articles may
+  // still hold it in the former `family` field; the client falls back to it.
+  @Prop({ trim: true, index: true, default: '' })
+  marque?: string;
+
   @Prop({ required: true })
   purchasePrice: number;
 

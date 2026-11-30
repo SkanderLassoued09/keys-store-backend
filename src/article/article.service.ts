@@ -107,7 +107,8 @@ export class ArticleService implements OnModuleInit {
         out[k] = n;
       }
     }
-    delete out.family; // "Nom de famille" removed: articles are grouped by sub-category
+    delete out.family; // replaced by `marque`
+    if (out.marque !== undefined) out.marque = String(out.marque ?? '').trim().replace(/\s+/g, ' ');
     for (const k of ['category', 'subCategory']) if (out[k] === '') out[k] = null;
     if (out.emplacement !== undefined) out.emplacement = String(out.emplacement ?? '').trim();
     return out;
