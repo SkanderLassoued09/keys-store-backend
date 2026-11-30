@@ -154,14 +154,14 @@ export class WorkOrderService {
           // Pull the doc once for a useful error message.
           const existing = await this.articleModel
             .findById(id)
-            .select('name shopQuantity')
+            .select('reference shopQuantity')
             .exec();
           await rollback();
           if (!existing) {
             throw new NotFoundException(`Article introuvable (id: ${id}).`);
           }
           throw new ConflictException(
-            `Stock magasin insuffisant pour: ${existing.name} (disponible: ${existing.shopQuantity}, demandé: ${qty}).`,
+            `Stock magasin insuffisant pour: ${existing.reference} (disponible: ${existing.shopQuantity}, demandé: ${qty}).`,
           );
         }
 

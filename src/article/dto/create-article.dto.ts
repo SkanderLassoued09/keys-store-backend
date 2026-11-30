@@ -5,17 +5,14 @@ export class CreateArticleDto {
   family?: string;
   emplacement?: string;
 
-  @ApiProperty({ description: 'Name of the article' })
-  name: string;
-
-  @ApiProperty({ description: 'Reference code', required: false })
-  reference?: string;
+  @ApiProperty({ description: "Article reference (its identifier), e.g. 'UL12'" })
+  reference: string;
 
   @ApiProperty({ description: 'Purchase price of the article' })
   purchasePrice: number;
 
   @ApiProperty({ description: 'Selling price of the article' })
-  sellingrice: number;
+  sellingPrice: number;
 
   @ApiProperty({ description: 'Stock quantity', required: false, default: 0 })
   stockQuantity?: number;

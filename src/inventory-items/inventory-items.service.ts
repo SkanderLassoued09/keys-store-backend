@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
-import { ArticleUnique, ShopSupply, SUPPLY_STATUSES, SupplyStatus } from './inventory-items.entities';
+import { ArticleSpeciale, ShopSupply, SUPPLY_STATUSES, SupplyStatus } from './inventory-items.entities';
 
 const MAX_IMAGE_CHARS = 14 * 1024 * 1024; // ~10 MB file as base64
 
@@ -26,19 +26,21 @@ const checkId = (id: string) => {
 @Injectable()
 export class InventoryItemsService {
   constructor(
-    @InjectModel(ArticleUnique.name) private readonly uniques: Model<ArticleUnique>,
+    @InjectModel(ArticleSpeciale.name) private readonly speciales: Model<ArticleSpeciale>,
     @InjectModel(ShopSupply.name) private readonly supplies: Model<ShopSupply>,
   ) {}
 
-  // ===== ArticleUnique =====
-  private uniqueFields(body: any, partial: boolean) {
+  // ===== ArticleSpeciale =====
+  private specialeFields(body: any, partial: boolean) {
     const out: Record<string, unknown> = {};
     if (!partial || body.name !== undefined) {
       out.name = text(body.name);
       if (!out.name) throw new BadRequestException('Le nom est obligatoire.');
     }
     if (!partial || body.category !== undefined) out.category = text(body.category);
-    if (!partial || body.price !== undefined) out.price = money(body.price);
+    if (!partial || body.purchasePrice !== undefined) out.purchasePrice = money(body.purchasePrice);
+    if (!partial || body.sellingPrice !== undefined) out.sellingPrice = money(body.sellingPrice);
+    if (!partial || body.quantity !== undefined) out.quantity = count(body.quantity ?? 1);
     if (!partial || body.emplacements !== undefined) out.emplacements = places(body.emplacements);
     if (!partial || body.image !== undefined) {
       const img = typeof body.image === 'string' ? body.image : '';
@@ -49,22 +51,22 @@ export class InventoryItemsService {
     return out;
   }
 
-  createUnique(body: any) {
-    return this.uniques.create(this.uniqueFields(body, false));
+  createSpeciale(body: any) {
+    return this.speciales.create(this.specialeFields(body, false));
   }
-  findUniques() {
-    return this.uniques.find().sort({ category: 1, name: 1 }).lean();
+  findSpeciales() {
+    return this.speciales.find().sort({ category: 1, name: 1 }).lean();
   }
-  async updateUnique(id: string, body: any) {
+  async updateSpeciale(id: string, body: any) {
     checkId(id);
-    const doc = await this.uniques.findByIdAndUpdate(id, { $set: this.uniqueFields(body, true) }, { new: true });
-    if (!doc) throw new NotFoundException('Article unique introuvable.');
+    const doc = await this.speciales.findByIdAndUpdate(id, { $set: this.specialeFields(body, true) }, { new: true, runValidators: true });
+    if (!doc) throw new NotFoundException('Article spécial introuvable.');
     return doc;
   }
-  async removeUnique(id: string) {
+  async removeSpeciale(id: string) {
     checkId(id);
-    const doc = await this.uniques.findByIdAndDelete(id);
-    if (!doc) throw new NotFoundException('Article unique introuvable.');
+    const doc = await this.speciales.findByIdAndDelete(id);
+    if (!doc) throw new NotFoundException('Article spécial introuvable.');
     return { deleted: true };
   }
 
@@ -160,17 +162,28 @@ export class InventoryItemsService {
   }
 
   // ===== Worth =====
-  // ArticleUnique counts its price once; ShopSupply counts price × quantity.
+  // ArticleSpeciale: cost = prix d'achat × quantité (stock value), retail =
+  // prix de vente × quantité (expected sales). ShopSupply: price × quantity.
   async worth() {
-    const [u] = await this.uniques.aggregate([{ $group: { _id: null, value: { $sum: '$price' }, count: { $sum: 1 } } }]);
+    const [u] = await this.speciales.aggregate([
+      {
+        $group: {
+          _id: null,
+          value: { $sum: { $multiply: [{ $ifNull: ['$purchasePrice', 0] }, { $ifNull: ['$quantity', 0] }] } },
+          retail: { $sum: { $multiply: [{ $ifNull: ['$sellingPrice', 0] }, { $ifNull: ['$quantity', 0] }] } },
+          quantity: { $sum: { $ifNull: ['$quantity', 0] } },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
     const s = await this.supplies.aggregate([
       { $group: { _id: '$status', value: { $sum: { $multiply: ['$price', '$quantity'] } }, quantity: { $sum: '$quantity' } } },
     ]);
     const by = (st: SupplyStatus) => s.find((r) => r._id === st) ?? { value: 0, quantity: 0 };
     const r3 = (n: number) => Math.round(n * 1000) / 1000;
-    const uniques = { value: r3(u?.value ?? 0), count: u?.count ?? 0 };
+    const speciales = { value: r3(u?.value ?? 0), retail: r3(u?.retail ?? 0), quantity: u?.quantity ?? 0, count: u?.count ?? 0 };
     const inventory = { value: r3(by('INVENTORY').value), quantity: by('INVENTORY').quantity };
     const shop = { value: r3(by('SHOP').value), quantity: by('SHOP').quantity };
-    return { uniques, supplies: { inventory, shop, value: r3(inventory.value + shop.value) }, total: r3(uniques.value + inventory.value + shop.value) };
+    return { speciales, supplies: { inventory, shop, value: r3(inventory.value + shop.value) }, total: r3(speciales.value + inventory.value + shop.value) };
   }
 }

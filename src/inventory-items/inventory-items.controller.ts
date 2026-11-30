@@ -5,15 +5,15 @@ import { InventoryItemsService } from './inventory-items.service';
 import { InventoryOptionsService } from './inventory-options.service';
 
 // Reads and stock movements: admin + employee. Create / edit / delete: admin.
-@ApiTags('Article unique')
-@Controller('article-unique')
-export class ArticleUniqueController {
+@ApiTags('Article spéciale')
+@Controller('article-speciale')
+export class ArticleSpecialeController {
   constructor(private readonly service: InventoryItemsService) {}
 
-  @Get() findAll() { return this.service.findUniques(); }
-  @Roles('admin') @Post() create(@Body() body: any) { return this.service.createUnique(body); }
-  @Roles('admin') @Put(':id') update(@Param('id') id: string, @Body() body: any) { return this.service.updateUnique(id, body); }
-  @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeUnique(id); }
+  @Get() findAll() { return this.service.findSpeciales(); }
+  @Roles('admin') @Post() create(@Body() body: any) { return this.service.createSpeciale(body); }
+  @Roles('admin') @Put(':id') update(@Param('id') id: string, @Body() body: any) { return this.service.updateSpeciale(id, body); }
+  @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeSpeciale(id); }
 }
 
 @ApiTags('Shop supply')
@@ -30,7 +30,7 @@ export class ShopSupplyController {
   @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.removeSupply(id); }
 }
 
-// Emplacements + categories of uniques / supplies. Anyone logged in reads; admin manages.
+// Emplacements + categories of speciales / supplies. Anyone logged in reads; admin manages.
 @ApiTags('Inventory options')
 @Controller('inventory-option')
 export class InventoryOptionController {

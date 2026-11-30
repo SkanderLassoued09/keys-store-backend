@@ -1,17 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 
-// One-of-a-kind look-alike item (home lock, car lock, ignition lock…): tracked
-// one by one with its photo. Inventory interface only, never sold from the POS.
-@Schema({ timestamps: true })
-export class ArticleUnique extends Document {
+// Special item (home lock, car lock, ignition lock…) shown with its photo.
+// Inventory interface only, never sold from the POS. Formerly "ArticleUnique"
+// (collection articleuniques, migrated by InventoryMigration).
+@Schema({ timestamps: true, collection: 'articlespeciales' })
+export class ArticleSpeciale extends Document {
   @Prop({ required: true, trim: true }) name: string;
   @Prop({ trim: true, index: true }) category: string;
   @Prop() image: string; // base64 data URI, like category images
-  @Prop({ default: 0, min: 0 }) price: number;
+  @Prop({ default: 0, min: 0 }) purchasePrice: number; // prix d'achat (unit)
+  @Prop({ default: 0, min: 0 }) sellingPrice: number; // prix de vente (unit)
+  @Prop({ default: 1, min: 0 }) quantity: number;
   @Prop({ type: [String], default: [] }) emplacements: string[];
 }
-export const ArticleUniqueSchema = SchemaFactory.createForClass(ArticleUnique);
+export const ArticleSpecialeSchema = SchemaFactory.createForClass(ArticleSpeciale);
 
 export const SUPPLY_STATUSES = ['INVENTORY', 'SHOP'] as const;
 export type SupplyStatus = (typeof SUPPLY_STATUSES)[number];
@@ -33,10 +36,10 @@ ShopSupplySchema.index({ name: 1, category: 1, status: 1 }, { unique: true });
 
 // Managed lists the inventory forms pick from. Items store the option NAME
 // (not the id), so renaming an option rewrites it on every item that uses it.
-//   LOCATION        → Article.emplacement, ArticleUnique/ShopSupply.emplacements
-//   UNIQUE_CATEGORY → ArticleUnique.category
+//   LOCATION          → Article.emplacement, ArticleSpeciale/ShopSupply.emplacements
+//   SPECIALE_CATEGORY → ArticleSpeciale.category
 //   SUPPLY_CATEGORY → ShopSupply.category
-export const OPTION_TYPES = ['LOCATION', 'UNIQUE_CATEGORY', 'SUPPLY_CATEGORY'] as const;
+export const OPTION_TYPES = ['LOCATION', 'SPECIALE_CATEGORY', 'SUPPLY_CATEGORY'] as const;
 export type OptionType = (typeof OPTION_TYPES)[number];
 
 @Schema({ timestamps: true })

@@ -71,13 +71,13 @@ export class EmployeeLedgerService {
     if (!updated) {
       const existing = await this.articleModel
         .findById(dto.article)
-        .select('name shopQuantity')
+        .select('reference shopQuantity')
         .exec();
       if (!existing) {
         throw new NotFoundException('Article introuvable.');
       }
       throw new ConflictException(
-        `Stock magasin insuffisant pour: ${existing.name} (disponible: ${existing.shopQuantity}, demandé: ${qty}).`,
+        `Stock magasin insuffisant pour: ${existing.reference} (disponible: ${existing.shopQuantity}, demandé: ${qty}).`,
       );
     }
 
@@ -104,7 +104,7 @@ export class EmployeeLedgerService {
       .find()
       .sort({ date: -1, createdAt: -1 })
       .populate('employee', 'firstName lastName')
-      .populate('article', 'name reference')
+      .populate('article', 'reference family')
       .exec();
   }
 
@@ -115,7 +115,7 @@ export class EmployeeLedgerService {
     const entry = await this.ledgerModel
       .findById(id)
       .populate('employee', 'firstName lastName')
-      .populate('article', 'name reference')
+      .populate('article', 'reference family')
       .exec();
     if (!entry) {
       throw new NotFoundException(`Ledger entry ${id} not found`);

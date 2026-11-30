@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import { Article } from '../article/entities/article.entity';
-import { ArticleUnique, InventoryOption, OPTION_TYPES, OptionType, ShopSupply } from './inventory-items.entities';
+import { ArticleSpeciale, InventoryOption, OPTION_TYPES, OptionType, ShopSupply } from './inventory-items.entities';
 
 const CI = { locale: 'fr', strength: 2 }; // "vitrine" == "Vitrine"
 
@@ -11,7 +11,7 @@ export class InventoryOptionsService {
   constructor(
     @InjectModel(InventoryOption.name) private readonly options: Model<InventoryOption>,
     @InjectModel(Article.name) private readonly articles: Model<Article>,
-    @InjectModel(ArticleUnique.name) private readonly uniques: Model<ArticleUnique>,
+    @InjectModel(ArticleSpeciale.name) private readonly speciales: Model<ArticleSpeciale>,
     @InjectModel(ShopSupply.name) private readonly supplies: Model<ShopSupply>,
   ) {}
 
@@ -66,23 +66,23 @@ export class InventoryOptionsService {
   }
 
   private async usage(type: OptionType, name: string): Promise<number> {
-    if (type === 'UNIQUE_CATEGORY') return this.uniques.countDocuments({ category: name });
+    if (type === 'SPECIALE_CATEGORY') return this.speciales.countDocuments({ category: name });
     if (type === 'SUPPLY_CATEGORY') return this.supplies.countDocuments({ category: name });
     const [a, u, s] = await Promise.all([
       this.articles.countDocuments({ emplacement: name }),
-      this.uniques.countDocuments({ emplacements: name }),
+      this.speciales.countDocuments({ emplacements: name }),
       this.supplies.countDocuments({ emplacements: name }),
     ]);
     return a + u + s;
   }
 
   private async replaceOnItems(type: OptionType, from: string, to: string) {
-    if (type === 'UNIQUE_CATEGORY') return this.uniques.updateMany({ category: from }, { $set: { category: to } });
+    if (type === 'SPECIALE_CATEGORY') return this.speciales.updateMany({ category: from }, { $set: { category: to } });
     if (type === 'SUPPLY_CATEGORY') return this.supplies.updateMany({ category: from }, { $set: { category: to } });
     const set = { $set: { 'emplacements.$[e]': to } };
     const opts = { arrayFilters: [{ e: from }] };
     await this.articles.updateMany({ emplacement: from }, { $set: { emplacement: to } });
-    await this.uniques.updateMany({ emplacements: from }, set, opts);
+    await this.speciales.updateMany({ emplacements: from }, set, opts);
     await this.supplies.updateMany({ emplacements: from }, set, opts);
   }
 }

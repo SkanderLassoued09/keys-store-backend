@@ -36,7 +36,7 @@ export class StockTransferService {
 
     const before = await this.articleModel
       .findById(dto.articleId)
-      .select('name stockQuantity shopQuantity')
+      .select('reference stockQuantity shopQuantity')
       .exec();
     if (!before) {
       throw new NotFoundException('Article introuvable.');
@@ -52,7 +52,7 @@ export class StockTransferService {
 
     if (!updated) {
       throw new ConflictException(
-        `Stock insuffisant pour: ${before.name} (disponible: ${before.stockQuantity}, demandé: ${qty}).`,
+        `Stock insuffisant pour: ${before.reference} (disponible: ${before.stockQuantity}, demandé: ${qty}).`,
       );
     }
 
@@ -80,7 +80,7 @@ export class StockTransferService {
     return this.transferModel
       .find()
       .sort({ createdAt: -1 })
-      .populate('article', 'name reference')
+      .populate('article', 'reference family')
       .populate('employee', 'firstName lastName')
       .exec();
   }

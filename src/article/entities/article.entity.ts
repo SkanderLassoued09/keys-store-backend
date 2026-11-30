@@ -8,9 +8,6 @@ export type ArticleDocument = HydratedDocument<Article>;
 
 @Schema({ timestamps: true })
 export class Article {
-  @Prop({ required: true })
-  name: string;
-
   // Family ("nom de famille") groups models of the same product line, e.g.
   // family "UL" → UL50, UL51, UL52. Optional so older articles still load.
   @Prop({ trim: true, index: true })
@@ -20,8 +17,10 @@ export class Article {
   @Prop({ trim: true, index: true })
   emplacement?: string;
 
-  @Prop()
-  reference?: string;
+  // The article's identifier everywhere (lists, POS, search), e.g. "UL12".
+  // Replaces the former `name` field; unique per family (see ArticleService).
+  @Prop({ required: true, trim: true, index: true })
+  reference: string;
 
   @Prop({ required: true })
   purchasePrice: number;

@@ -83,13 +83,13 @@ export class ArticleReturnService {
         if (!updated) {
           const replacement = await this.articleModel
             .findById(dto.replacementArticle)
-            .select('name shopQuantity')
+            .select('reference shopQuantity')
             .exec();
           if (!replacement) {
             throw new NotFoundException('Article de remplacement introuvable.');
           }
           throw new ConflictException(
-            `Stock magasin insuffisant pour: ${replacement.name} (disponible: ${replacement.shopQuantity}, demandé: ${qty}).`,
+            `Stock magasin insuffisant pour: ${replacement.reference} (disponible: ${replacement.shopQuantity}, demandé: ${qty}).`,
           );
         }
 
@@ -161,8 +161,8 @@ export class ArticleReturnService {
     return this.returnModel
       .find()
       .sort({ returnDate: -1, createdAt: -1 })
-      .populate('originalArticle', 'name reference type')
-      .populate('replacementArticle', 'name reference type')
+      .populate('originalArticle', 'reference family type')
+      .populate('replacementArticle', 'reference family type')
       .populate('employee', 'firstName lastName')
       .populate('originalWorkOrder', 'name customerName quantity price refunded')
       .exec();
@@ -172,8 +172,8 @@ export class ArticleReturnService {
     this.validateObjectId(id, 'Retour introuvable.');
     const articleReturn = await this.returnModel
       .findById(id)
-      .populate('originalArticle', 'name reference type')
-      .populate('replacementArticle', 'name reference type')
+      .populate('originalArticle', 'reference family type')
+      .populate('replacementArticle', 'reference family type')
       .populate('employee', 'firstName lastName')
       .populate('originalWorkOrder', 'name customerName quantity price refunded')
       .exec();
@@ -199,8 +199,8 @@ export class ArticleReturnService {
     replacementArticle: Article | null,
   ): string {
     if (returnType === 'REPLACED') {
-      return `Replaced Return - ${(replacementArticle as any)?.name ?? originalArticle.name}`;
+      return `Replaced Return - ${(replacementArticle as any)?.reference ?? originalArticle.reference}`;
     }
-    return `Refunded Return - ${originalArticle.name}`;
+    return `Refunded Return - ${originalArticle.reference}`;
   }
 }

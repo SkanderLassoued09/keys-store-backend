@@ -226,7 +226,7 @@ export class AnalyticsService {
             _purchase: { $ifNull: ['$_art.purchasePrice', 0] },
             _catId: '$_art.category',
             _supId: '$_art.fournisseur',
-            _artName: { $ifNull: ['$_art.name', '$name'] },
+            _artName: { $ifNull: ['$_art.reference', { $ifNull: ['$_art.name', '$name'] }] },
           },
         },
         {
@@ -419,7 +419,7 @@ export class AnalyticsService {
         this.providerModel.find().select('name').lean().exec(),
         this.articleModel
           .find()
-          .select('name reference shopQuantity stockQuantity')
+          .select('reference shopQuantity stockQuantity')
           .lean()
           .exec(),
         this.employeeModel
@@ -602,7 +602,7 @@ export class AnalyticsService {
         const s: any = soldMap.get(String(a._id));
         return {
           articleId: String(a._id),
-          name: a.name,
+          name: a.reference ?? '—',
           quantitySold: s?.quantitySold ?? 0,
           revenue: s?.revenue ?? 0,
           shopQuantity: a.shopQuantity ?? 0,

@@ -21,7 +21,7 @@ export class AuthService implements OnModuleInit {
   // Seed a default owner account on an empty user collection so the system is
   // usable immediately after adding auth. The password can be set via env.
   async onModuleInit() {
-    const count = await this.userModel.estimatedDocumentCount();
+    const count = await this.userModel.countDocuments({});
     if (count === 0) {
       const password = process.env.DEFAULT_ADMIN_PASSWORD || 'admin123';
       await this.userModel.create({
