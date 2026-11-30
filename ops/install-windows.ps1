@@ -2,6 +2,9 @@
 # Run ONCE, in PowerShell **as Administrator**, from keys-store-backend:
 #   powershell -ExecutionPolicy Bypass -File ops\install-windows.ps1
 # Afterwards, every `git pull` (backend or frontend) goes live automatically within ~30 s.
+# Shared cloud DB (Atlas):  ... -File ops\install-windows.ps1 -MongoUri "mongodb+srv://..." [-MongoDb locksmith]
+#   -> stored only in .env.production on this PC (gitignored), local Docker Mongo is then skipped.
+param([string]$MongoUri = '', [string]$MongoDb = 'locksmith')
 $ErrorActionPreference = 'Stop'
 $Svc = 'KeysStore'
 
@@ -44,8 +47,24 @@ if (-not (Test-Path $EnvFile)) {
   Write-Host ".env.production created. First login: admin / $pass  (write it down, change it after login)" -ForegroundColor Yellow
 }
 
+# 2b) Optional: switch to a shared/cloud MongoDB (written to .env.production only)
+function Set-EnvLine($file, $key, $value) {
+  $lines = @(Get-Content $file | Where-Object { $_ -notmatch "^\s*$key\s*=" })
+  $lines += "$key=$value"
+  Set-Content -Encoding UTF8 $file $lines
+}
+if ($MongoUri) {
+  Set-EnvLine $EnvFile 'MONGO_URI' $MongoUri.Trim()
+  Set-EnvLine $EnvFile 'MONGO_DB' $MongoDb
+  Write-Host "MongoDB set to the shared cloud database (db: $MongoDb)." -ForegroundColor Yellow
+}
+$CurUri = ((Get-Content $EnvFile | Where-Object { $_ -match '^\s*MONGO_URI\s*=' } | Select-Object -Last 1) -replace '^\s*MONGO_URI\s*=\s*', '')
+$LocalMongo = (-not $CurUri) -or ($CurUri -match '(127\.0\.0\.1|localhost|@mongodb)[:/]')
+
 # 3) MongoDB: Docker container (port 27018) if Docker is installed, else a local MongoDB service
-if (Get-Command docker -ErrorAction SilentlyContinue) {
+if (-not $LocalMongo) {
+  Write-Host 'Remote MongoDB in .env.production: local Docker MongoDB not needed, skipped.'
+} elseif (Get-Command docker -ErrorAction SilentlyContinue) {
   # Windows PowerShell treats docker's stderr as a fatal error under 'Stop'; relax it for docker calls.
   $ErrorActionPreference = 'Continue'
   cmd /c "docker info >nul 2>&1"

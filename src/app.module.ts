@@ -23,9 +23,12 @@ import { InventoryItemsModule } from './inventory-items/inventory-items.module';
   imports: [
     // Default targets the Docker "mongodb" service on the hostglobal network.
     // For local (non-Docker) runs, set MONGO_URI in .env (e.g. 127.0.0.1:27017).
+    // MONGO_DB (optional) picks the database regardless of the URI path, e.g. a
+    // shared Atlas cluster URI (mongodb+srv://...) + MONGO_DB=locksmith.
     MongooseModule.forRoot(
       process.env.MONGO_URI ||
         'mongodb://admin:admin@mongodb:27017/keysstore?authSource=keysstore',
+      process.env.MONGO_DB ? { dbName: process.env.MONGO_DB } : {},
     ),
     ArticleModule,
     EmployeeModule,
