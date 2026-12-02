@@ -16,6 +16,7 @@ export class WorkOrder extends Document {
   @Prop({ required: true })
   name: string;
 
+  // Optional: the Shop service form no longer asks for it (kept for history).
   @Prop()
   description: string;
 
@@ -25,6 +26,7 @@ export class WorkOrder extends Document {
   @Prop({ required: true })
   price: number;
 
+  // Optional: the Shop service form no longer asks for it (kept for history).
   @Prop()
   duration: string;
 
@@ -69,8 +71,19 @@ export class WorkOrder extends Document {
   @Prop({ default: 0, min: 0 })
   commissionPercent: number;
 
+  // Prime = bénéfice × commissionPercent / 100 (see WorkOrderService).
   @Prop({ default: 0, min: 0 })
   calculatedPrime: number;
+
+  // Unit purchase price snapshotted at sale time (article lines), so the
+  // line's bénéfice stays stable if the article's price changes later.
+  @Prop({ default: 0, min: 0 })
+  purchasePrice: number;
+
+  // Bénéfice of the line at sale time: (unit selling − unit purchase) × qty
+  // for articles, price for services (price is already the line total).
+  @Prop({ default: 0 })
+  benefice: number;
 
   @Prop({ default: false })
   refunded: boolean;

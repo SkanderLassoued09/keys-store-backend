@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/auth.decorators';
 import { InventoryItemsService } from './inventory-items.service';
 import { InventoryOptionsService } from './inventory-options.service';
+import { InventoryOverviewService } from './inventory-overview.service';
 
 // Reads and stock movements: admin + employee. Create / edit / delete: admin.
 @ApiTags('Article spéciale')
@@ -40,4 +41,15 @@ export class InventoryOptionController {
   @Roles('admin') @Post() create(@Body() body: { type: string; name: string }) { return this.service.create(body); }
   @Roles('admin') @Put(':id') rename(@Param('id') id: string, @Body() body: { name: string }) { return this.service.rename(id, body?.name); }
   @Roles('admin') @Delete(':id') remove(@Param('id') id: string) { return this.service.remove(id); }
+}
+
+// Inventory & Shop overview: every emplacement with its articles, speciales and
+// supplies and their inventory / shop quantities. Owner only.
+@ApiTags('Inventory overview')
+@Roles('admin')
+@Controller('inventory-overview')
+export class InventoryOverviewController {
+  constructor(private readonly service: InventoryOverviewService) {}
+
+  @Get() overview() { return this.service.overview(); }
 }

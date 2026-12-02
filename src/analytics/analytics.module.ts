@@ -12,6 +12,10 @@ import { Employee, EmployeeSchema } from '../employee/entities/employee.entity';
 import { Article, ArticleSchema } from '../article/entities/article.entity';
 import { Category, CategorySchema } from '../category/entities/category.entity';
 import { Provider, ProviderSchema } from '../provider/entities/provider.entity';
+import {
+  ArticleReturn,
+  ArticleReturnSchema,
+} from '../article-return/entities/article-return.entity';
 
 @Module({
   imports: [
@@ -23,6 +27,7 @@ import { Provider, ProviderSchema } from '../provider/entities/provider.entity';
       { name: Article.name, schema: ArticleSchema },
       { name: Category.name, schema: CategorySchema },
       { name: Provider.name, schema: ProviderSchema },
+      { name: ArticleReturn.name, schema: ArticleReturnSchema },
     ]),
   ],
   controllers: [AnalyticsController],

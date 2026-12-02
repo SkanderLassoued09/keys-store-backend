@@ -6,8 +6,11 @@ export class CreateArticleDto {
   @ApiProperty({ description: "Article reference (its identifier), e.g. 'UL12'" })
   reference: string;
 
-  @ApiProperty({ description: "Brand ('Marque'), e.g. 'Trodat'", required: false })
-  marque?: string;
+  @ApiProperty({
+    description:
+      "Brand ('Marque'), e.g. 'Varta'. Required; (reference + marque) is unique per sub-category.",
+  })
+  marque: string;
 
   @ApiProperty({ description: 'Purchase price of the article' })
   purchasePrice: number;

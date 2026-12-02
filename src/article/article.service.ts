@@ -76,6 +76,24 @@ export class ArticleService implements OnModuleInit {
     } catch (e) {
       this.logger.error(`name -> reference migration failed: ${e}`);
     }
+    // `marque` became mandatory: legacy rows that still carry their brand in
+    // the former `family` field get it copied over (family is left in place).
+    // Rows with no brand at all keep an empty marque and stay readable; the
+    // admin fills it the next time the article is edited.
+    try {
+      const res = await this.articleModel.collection.updateMany(
+        {
+          $or: [{ marque: { $exists: false } }, { marque: null }, { marque: '' }],
+          family: { $type: 'string', $ne: '' },
+        },
+        [{ $set: { marque: { $trim: { input: '$family' } } } }],
+      );
+      if (res.modifiedCount) {
+        this.logger.log(`Migrated ${res.modifiedCount} article(s): family -> marque`);
+      }
+    } catch (e) {
+      this.logger.error(`family -> marque migration failed: ${e}`);
+    }
   }
 
   // Whitelist + coerce one article payload. `partial` for updates.
@@ -108,7 +126,12 @@ export class ArticleService implements OnModuleInit {
       }
     }
     delete out.family; // replaced by `marque`
-    if (out.marque !== undefined) out.marque = String(out.marque ?? '').trim().replace(/\s+/g, ' ');
+    if (!partial || out.marque !== undefined) {
+      out.marque = String(out.marque ?? '').trim().replace(/\s+/g, ' ');
+      if (!out.marque) {
+        throw new BadRequestException(`La marque est obligatoire pour « ${out.reference ?? ''} ».`);
+      }
+    }
     for (const k of ['category', 'subCategory']) if (out[k] === '') out[k] = null;
     if (out.emplacement !== undefined) out.emplacement = String(out.emplacement ?? '').trim();
     return out;
@@ -131,23 +154,40 @@ export class ArticleService implements OnModuleInit {
     return { key: '-', filter: { category: none, subCategory: none } };
   }
 
-  private async assertFreeReferences(items: { reference: string; subCategory?: any; category?: any }[], exceptId?: string) {
+  // Uniqueness rule: (reference + marque), case-insensitive, inside the
+  // sub-category scope. "2032 — Varta" and "2032 — Vinnic" may coexist; a
+  // second "2032 — varta" in the same sub-category is refused. Legacy rows with
+  // an empty marque only collide with other empty-marque rows.
+  private async assertFreeReferences(
+    items: { reference: string; marque?: string; subCategory?: any; category?: any }[],
+    exceptId?: string,
+  ) {
+    const label = (it: { reference: string; marque?: string }) =>
+      it.marque ? `${it.reference} — ${it.marque}` : it.reference;
     const seen = new Set<string>();
     for (const it of items) {
-      const key = `${this.scopeOf(it).key}|${it.reference.toLowerCase()}`;
-      if (seen.has(key)) throw new ConflictException(`Référence en double dans la série : « ${it.reference} ».`);
+      const key = `${this.scopeOf(it).key}|${it.reference.toLowerCase()}|${String(it.marque ?? '').toLowerCase()}`;
+      if (seen.has(key)) throw new ConflictException(`Article en double dans la série : « ${label(it)} ».`);
       seen.add(key);
     }
-    const or = items.map((it) => ({
-      reference: { $regex: `^${escapeRegex(it.reference)}$`, $options: 'i' },
-      ...this.scopeOf(it).filter,
-    }));
+    const or = items.map((it) => {
+      const marque = String(it.marque ?? '').trim();
+      return {
+        reference: { $regex: `^${escapeRegex(it.reference)}$`, $options: 'i' },
+        ...(marque
+          ? { marque: { $regex: `^${escapeRegex(marque)}$`, $options: 'i' } }
+          : { $or: [{ marque: { $exists: false } }, { marque: { $in: [null, ''] } }] }),
+        ...this.scopeOf(it).filter,
+      };
+    });
     const filter: any = { $or: or };
     if (exceptId) filter._id = { $ne: new Types.ObjectId(exceptId) };
-    const taken = await this.articleModel.find(filter).select('reference').limit(20).lean().exec();
+    const taken = await this.articleModel.find(filter).select('reference marque').limit(20).lean().exec();
     if (taken.length) {
-      const list = taken.map((t: any) => t.reference).join(', ');
-      throw new ConflictException(`Référence(s) déjà utilisée(s) dans cette sous-catégorie : ${list}.`);
+      const list = taken.map((t: any) => label(t)).join(', ');
+      throw new ConflictException(
+        `Article(s) déjà existant(s) avec la même référence et la même marque dans cette sous-catégorie : ${list}.`,
+      );
     }
   }
 
@@ -227,13 +267,23 @@ export class ArticleService implements OnModuleInit {
       throw new NotFoundException(`Article with id ${id} not found`);
     }
     const data = this.clean(updateArticleDto, true);
-    if (data.reference !== undefined || data.category !== undefined || data.subCategory !== undefined) {
-      const current: any = await this.articleModel.findById(id).select('reference category subCategory').lean().exec();
+    if (
+      data.reference !== undefined ||
+      data.marque !== undefined ||
+      data.category !== undefined ||
+      data.subCategory !== undefined
+    ) {
+      const current: any = await this.articleModel
+        .findById(id)
+        .select('reference marque category subCategory')
+        .lean()
+        .exec();
       if (!current) throw new NotFoundException(`Article with id ${id} not found`);
       await this.assertFreeReferences(
         [
           {
             reference: data.reference ?? current.reference,
+            marque: data.marque ?? current.marque ?? '',
             category: data.category !== undefined ? data.category : current.category,
             subCategory: data.subCategory !== undefined ? data.subCategory : current.subCategory,
           },

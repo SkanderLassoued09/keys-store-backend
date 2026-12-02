@@ -16,4 +16,12 @@ export class CreateCategoryDto {
     required: false,
   })
   active?: boolean;
+
+  @ApiProperty({
+    description:
+      'Service category: shown as a photo card in the Shop service panel',
+    default: false,
+    required: false,
+  })
+  isService?: boolean;
 }

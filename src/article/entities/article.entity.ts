@@ -18,10 +18,23 @@ export class Article {
   @Prop({ required: true, trim: true, index: true })
   reference: string;
 
-  // Brand shown as "Marque" (free text, e.g. Trodat, Maxell). Old articles may
-  // still hold it in the former `family` field; the client falls back to it.
-  @Prop({ trim: true, index: true, default: '' })
-  marque?: string;
+  // Brand shown as "Marque" (free text, e.g. Varta, Vinnic). Required on every
+  // new article; (reference + marque) is unique inside a sub-category, so
+  // "2032 — Varta" and "2032 — Vinnic" can both exist. Legacy rows created
+  // before this rule may still have an empty marque: they stay readable and
+  // updatable (the requirement only applies to new documents).
+  @Prop({
+    trim: true,
+    index: true,
+    default: '',
+    required: [
+      function (this: any) {
+        return !!this?.isNew;
+      },
+      'La marque est obligatoire.',
+    ],
+  })
+  marque: string;
 
   @Prop({ required: true })
   purchasePrice: number;
@@ -90,3 +103,13 @@ export class Article {
 }
 
 export const ArticleSchema = SchemaFactory.createForClass(Article);
+
+// Lookup index for the (reference + marque) duplicate check. Not unique on
+// purpose: category ids are stored as strings on some rows and ObjectIds on
+// others, so the real rule (case-insensitive, per sub-category) is enforced in
+// ArticleService.assertFreeReferences(); a unique index here could also fail to
+// build on legacy duplicates of the shared database.
+ArticleSchema.index(
+  { reference: 1, marque: 1 },
+  { collation: { locale: 'fr', strength: 2 } },
+);

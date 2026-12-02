@@ -115,6 +115,9 @@ export class WorkOrderService {
     }
 
     const decremented: Array<{ id: string; qty: number }> = [];
+    // Unit purchase price per article (read from the decrement result) for
+    // the bénéfice-based prime.
+    const purchaseById = new Map<string, number>();
     // Commission rates are global (Settings): one for articles, one for
     // services. Read once per sale so every line gets the same rate.
     const settings = await this.settingsModel.findOne().lean().exec();
@@ -166,21 +169,39 @@ export class WorkOrderService {
         }
 
         decremented.push({ id, qty });
+        purchaseById.set(id, Number((updated as any).purchasePrice ?? 0) || 0);
       }
 
       // Snapshot the global rate onto each line (articles vs services);
-      // client-sent percentages are ignored.
-      // calculatedPrime is always recomputed server-side to prevent
-      // tampering and keep reports honest.
+      // client-sent percentages/primes are ignored and recomputed here.
+      // The prime is paid on the BÉNÉFICE (profit), not the gross price:
+      //   article: benefice = (unit selling − unit purchase) × qty,
+      //            prime    = max(0, benefice × % / 100)
+      //   service: benefice = unit price × qty (= `price`, the line total),
+      //            prime    = benefice × % / 100
+      // `price` is always the line total (unit × quantity) — that is what the
+      // Shop sends and what every revenue report sums.
       const enriched = entries.map((e) => {
         const isService = e?.entryType === 'service';
         const percent = isService ? servicePercent : articlePercent;
-        const price = Number(e?.price ?? 0);
-        const calculatedPrime =
-          Math.round(((price * percent) / 100) * 1000) / 1000;
+        const quantity = Number(e?.quantity ?? 1) || 1;
+        const linePrice = Number(e?.price ?? 0) || 0;
+        let benefice: number;
+        let purchasePrice = 0;
+        if (isService) {
+          benefice = linePrice;
+        } else {
+          purchasePrice = e?.article ? (purchaseById.get(String(e.article)) ?? 0) : 0;
+          const unitSelling = linePrice / quantity;
+          benefice = (unitSelling - purchasePrice) * quantity;
+        }
+        const rawPrime = (benefice * percent) / 100;
+        const calculatedPrime = this.round(Math.max(0, rawPrime));
         return {
           ...e,
           commissionPercent: percent,
+          purchasePrice: this.round(purchasePrice),
+          benefice: this.round(benefice),
           calculatedPrime,
         };
       });
@@ -255,5 +276,9 @@ export class WorkOrderService {
     } catch (error) {
       console.log('error', error);
     }
+  }
+
+  private round(value: number): number {
+    return Math.round(value * 1000) / 1000;
   }
 }

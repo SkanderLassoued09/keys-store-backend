@@ -8,6 +8,7 @@ import { Employee } from '../employee/entities/employee.entity';
 import { Article } from '../article/entities/article.entity';
 import { Category } from '../category/entities/category.entity';
 import { Provider } from '../provider/entities/provider.entity';
+import { ArticleReturn } from '../article-return/entities/article-return.entity';
 
 const RETURN_TYPES = ['RETURN_REPLACED', 'RETURN_REFUNDED'];
 
@@ -28,6 +29,8 @@ export class AnalyticsService {
     private readonly categoryModel: Model<Category>,
     @InjectModel(Provider.name)
     private readonly providerModel: Model<Provider>,
+    @InjectModel(ArticleReturn.name)
+    private readonly returnModel: Model<ArticleReturn>,
   ) {}
 
   // One pass per collection (4 aggregations total, NOT per-employee), merged
@@ -704,6 +707,407 @@ export class AnalyticsService {
       suppliers,
       returns,
       summary,
+    };
+  }
+
+  // ===========================================================================
+  // "Statistique Hanout" — the simplified owner dashboard.
+  //
+  // Each widget is its own small builder taking the resolved period, so a new
+  // widget is one more method + one more key in the returned object.
+  //   revenue   = Σ price over the period (RETURN_* rows carry negative price)
+  //   bénéfice  = revenue − purchase cost of the articles sold
+  //               (purchase = snapshotted WorkOrder.purchasePrice, falling back
+  //               to the article's current purchasePrice for older rows)
+  // ===========================================================================
+  static readonly LOW_STOCK_THRESHOLD = 5;
+
+  async hanout(periodRaw?: string) {
+    const period = this.resolvePeriod(periodRaw);
+    const [summary, stock, returnsAndLowStock, trend, top] = await Promise.all([
+      this.hanoutSummary(period),
+      this.hanoutStockValuation(),
+      this.hanoutReturnsAndLowStock(period),
+      this.hanoutTrend(period),
+      this.hanoutTopSold(period),
+    ]);
+    return {
+      period: {
+        key: period.key,
+        start: period.start.toISOString(),
+        end: period.end.toISOString(),
+        granularity: period.granularity,
+      },
+      summary,
+      stock,
+      returnsAndLowStock,
+      trend,
+      topSold: top,
+    };
+  }
+
+  private resolvePeriod(raw?: string) {
+    const key: 'today' | 'week' | 'month' =
+      raw === 'today' || raw === 'week' ? raw : 'month';
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    if (key === 'week') {
+      // Week starts on Monday.
+      const dow = (start.getDay() + 6) % 7;
+      start.setDate(start.getDate() - dow);
+    } else if (key === 'month') {
+      start.setDate(1);
+    }
+    const end = new Date(now);
+    end.setHours(23, 59, 59, 999);
+    const granularity: 'hour' | 'day' = key === 'today' ? 'hour' : 'day';
+    return { key, start, end, granularity };
+  }
+
+  // WorkOrder rows of the period with the purchase price resolved per line.
+  private linesWithCost(start: Date, end: Date): any[] {
+    return [
+      { $match: { createdAt: { $gte: start, $lte: end } } },
+      {
+        $addFields: {
+          _ret: { $in: ['$transactionType', RETURN_TYPES] },
+          _entry: { $ifNull: ['$entryType', 'article'] },
+          _price: { $ifNull: ['$price', 0] },
+          _qty: { $ifNull: ['$quantity', 0] },
+          _artId: {
+            $convert: { input: '$article', to: 'objectId', onError: null, onNull: null },
+          },
+        },
+      },
+      {
+        $lookup: {
+          from: 'articles',
+          localField: '_artId',
+          foreignField: '_id',
+          as: '_art',
+        },
+      },
+      { $addFields: { _art: { $arrayElemAt: ['$_art', 0] } } },
+      {
+        $addFields: {
+          _unitPurchase: {
+            $cond: [
+              { $gt: [{ $ifNull: ['$purchasePrice', 0] }, 0] },
+              '$purchasePrice',
+              { $ifNull: ['$_art.purchasePrice', 0] },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          _cost: {
+            $cond: [
+              { $and: [{ $not: ['$_ret'] }, { $eq: ['$_entry', 'article'] }] },
+              { $multiply: ['$_unitPurchase', '$_qty'] },
+              0,
+            ],
+          },
+        },
+      },
+    ];
+  }
+
+  private async hanoutSummary(p: { start: Date; end: Date }) {
+    const [r] = await this.workOrderModel
+      .aggregate([
+        ...this.linesWithCost(p.start, p.end),
+        {
+          $group: {
+            _id: null,
+            revenue: { $sum: '$_price' },
+            cost: { $sum: '$_cost' },
+            sales: { $sum: { $cond: ['$_ret', 0, 1] } },
+          },
+        },
+      ])
+      .exec();
+    const revenue = this.round(r?.revenue ?? 0);
+    const benefice = this.round((r?.revenue ?? 0) - (r?.cost ?? 0));
+    return { totalRevenue: revenue, totalBenefice: benefice, salesCount: r?.sales ?? 0 };
+  }
+
+  private async hanoutStockValuation() {
+    const pos = (f: string) => ({ $max: [0, { $ifNull: [f, 0] }] });
+    const [r] = await this.articleModel
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            shopQuantity: { $sum: pos('$shopQuantity') },
+            shopPurchaseValue: {
+              $sum: { $multiply: [pos('$shopQuantity'), { $ifNull: ['$purchasePrice', 0] }] },
+            },
+            shopSellingValue: {
+              $sum: { $multiply: [pos('$shopQuantity'), { $ifNull: ['$sellingPrice', 0] }] },
+            },
+            stockQuantity: { $sum: pos('$stockQuantity') },
+            stockPurchaseValue: {
+              $sum: { $multiply: [pos('$stockQuantity'), { $ifNull: ['$purchasePrice', 0] }] },
+            },
+            stockSellingValue: {
+              $sum: { $multiply: [pos('$stockQuantity'), { $ifNull: ['$sellingPrice', 0] }] },
+            },
+          },
+        },
+      ])
+      .exec();
+    return {
+      shop: {
+        quantity: r?.shopQuantity ?? 0,
+        purchaseValue: this.round(r?.shopPurchaseValue ?? 0),
+        sellingValue: this.round(r?.shopSellingValue ?? 0),
+      },
+      inventory: {
+        quantity: r?.stockQuantity ?? 0,
+        purchaseValue: this.round(r?.stockPurchaseValue ?? 0),
+        sellingValue: this.round(r?.stockSellingValue ?? 0),
+      },
+    };
+  }
+
+  private async hanoutReturnsAndLowStock(p: { start: Date; end: Date }) {
+    const threshold = AnalyticsService.LOW_STOCK_THRESHOLD;
+    const [returnsAgg, lowStockCount, lowStockItems] = await Promise.all([
+      this.returnModel
+        .aggregate([
+          { $match: { returnDate: { $gte: p.start, $lte: p.end } } },
+          {
+            $group: {
+              _id: null,
+              count: { $sum: 1 },
+              moneyLost: { $sum: { $abs: { $ifNull: ['$revenueImpact', 0] } } },
+            },
+          },
+        ])
+        .exec(),
+      this.articleModel.countDocuments({ shopQuantity: { $lte: threshold } }).exec(),
+      this.articleModel
+        .find({ shopQuantity: { $lte: threshold } })
+        .select('reference marque shopQuantity stockQuantity')
+        .sort({ shopQuantity: 1, reference: 1 })
+        .limit(5)
+        .lean()
+        .exec(),
+    ]);
+    return {
+      returnsCount: returnsAgg[0]?.count ?? 0,
+      returnsMoneyLost: this.round(returnsAgg[0]?.moneyLost ?? 0),
+      lowStockThreshold: threshold,
+      lowStockCount,
+      lowStockItems: lowStockItems.map((a: any) => ({
+        articleId: String(a._id),
+        reference: a.reference ?? '',
+        marque: a.marque ?? '',
+        shopQuantity: a.shopQuantity ?? 0,
+        stockQuantity: a.stockQuantity ?? 0,
+      })),
+    };
+  }
+
+  private async hanoutTrend(p: { start: Date; end: Date; granularity: 'hour' | 'day' }) {
+    const fmt = p.granularity === 'hour' ? '%Y-%m-%dT%H:00' : '%Y-%m-%d';
+    const rows = await this.workOrderModel
+      .aggregate([
+        ...this.linesWithCost(p.start, p.end),
+        {
+          $group: {
+            _id: { $dateToString: { format: fmt, date: '$createdAt' } },
+            revenue: { $sum: '$_price' },
+            cost: { $sum: '$_cost' },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ])
+      .exec();
+    return rows.map((b: any) => ({
+      bucket: b._id,
+      revenue: this.round(b.revenue ?? 0),
+      benefice: this.round((b.revenue ?? 0) - (b.cost ?? 0)),
+    }));
+  }
+
+  private async hanoutTopSold(p: { start: Date; end: Date }) {
+    const rows = await this.workOrderModel
+      .aggregate([
+        ...this.linesWithCost(p.start, p.end),
+        { $match: { _ret: false } },
+        {
+          $addFields: {
+            _key: {
+              $cond: [
+                { $eq: ['$_entry', 'service'] },
+                { $concat: ['s:', { $ifNull: ['$category', { $ifNull: ['$name', '—'] }] }] },
+                { $concat: ['a:', { $toString: { $ifNull: ['$_artId', '$name'] } }] },
+              ],
+            },
+          },
+        },
+        {
+          $group: {
+            _id: '$_key',
+            entryType: { $first: '$_entry' },
+            reference: { $first: { $ifNull: ['$_art.reference', '$name'] } },
+            marque: { $first: { $ifNull: ['$_art.marque', ''] } },
+            serviceName: { $first: { $ifNull: ['$category', '$name'] } },
+            quantity: { $sum: '$_qty' },
+            revenue: { $sum: '$_price' },
+          },
+        },
+        { $sort: { quantity: -1, revenue: -1 } },
+        { $limit: 5 },
+      ])
+      .exec();
+    return rows.map((r: any) => ({
+      entryType: r.entryType,
+      name:
+        r.entryType === 'service'
+          ? (r.serviceName ?? '—')
+          : [r.reference, r.marque].filter(Boolean).join(' — ') || '—',
+      quantity: r.quantity ?? 0,
+      revenue: this.round(r.revenue ?? 0),
+    }));
+  }
+
+  // ===========================================================================
+  // Employee primes — monthly net prime + quarterly payout cycle.
+  //
+  //   grossPrime      = Σ calculatedPrime of the employee's sale lines in the
+  //                     month (bénéfice-based, snapshotted at sale time)
+  //   totalRetourLoss = Σ |revenueImpact| of every ArticleReturn of the month
+  //                     (refund amount, or purchase cost of the replacement)
+  //   retourShare     = totalRetourLoss / number of active employees
+  //   netMonthlyPrime = max(0, grossPrime − retourShare)
+  //
+  // Quarters: Q1 Jan–Mar, Q2 Apr–Jun, Q3 Jul–Sep, Q4 Oct–Dec.
+  //   month 1 & 2: pay 50 % of net, hold 50 % in the quarterly reserve
+  //   month 3    : pay 100 % of net + the two holdbacks
+  // ===========================================================================
+  async employeePrimes(yearRaw?: string, monthRaw?: string) {
+    const now = new Date();
+    const year = yearRaw ? Number(yearRaw) : now.getFullYear();
+    const month = monthRaw ? Number(monthRaw) : now.getMonth() + 1;
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      throw new BadRequestException('Mois invalide.');
+    }
+    const quarter = Math.ceil(month / 3);
+    const firstMonth = (quarter - 1) * 3 + 1;
+    const monthInQuarter = month - firstMonth + 1;
+
+    const employees = await this.employeeModel
+      .find({ isActive: { $ne: false } })
+      .select('firstName lastName')
+      .lean()
+      .exec();
+    const activeCount = employees.length;
+
+    // One computation per month of the quarter up to the selected month.
+    const months: Array<{
+      month: number;
+      totalRetourLoss: number;
+      perEmployeeDeduction: number;
+      gross: Map<string, number>;
+    }> = [];
+    for (let m = firstMonth; m <= month; m++) {
+      const start = new Date(year, m - 1, 1, 0, 0, 0, 0);
+      const end = new Date(year, m, 0, 23, 59, 59, 999);
+      const [grossAgg, lossAgg] = await Promise.all([
+        this.workOrderModel
+          .aggregate([
+            {
+              $match: {
+                employee: { $ne: null },
+                createdAt: { $gte: start, $lte: end },
+                transactionType: { $nin: RETURN_TYPES },
+              },
+            },
+            { $group: { _id: '$employee', prime: { $sum: { $ifNull: ['$calculatedPrime', 0] } } } },
+          ])
+          .exec(),
+        this.returnModel
+          .aggregate([
+            { $match: { returnDate: { $gte: start, $lte: end } } },
+            {
+              $group: {
+                _id: null,
+                loss: { $sum: { $abs: { $ifNull: ['$revenueImpact', 0] } } },
+              },
+            },
+          ])
+          .exec(),
+      ]);
+      const totalRetourLoss = this.round(lossAgg[0]?.loss ?? 0);
+      months.push({
+        month: m,
+        totalRetourLoss,
+        perEmployeeDeduction: activeCount ? this.round(totalRetourLoss / activeCount) : 0,
+        gross: new Map(grossAgg.map((g: any) => [String(g._id), Number(g.prime) || 0])),
+      });
+    }
+
+    const current = months[months.length - 1];
+    const rows = employees.map((emp: any) => {
+      const id = String(emp._id);
+      const history = months.map((m, i) => {
+        const grossPrime = this.round(m.gross.get(id) ?? 0);
+        const netPrime = this.round(Math.max(0, grossPrime - m.perEmployeeDeduction));
+        const isClose = i === 2; // month 3 of the quarter
+        return {
+          month: m.month,
+          monthInQuarter: i + 1,
+          grossPrime,
+          retourShare: m.perEmployeeDeduction,
+          netPrime,
+          held: isClose ? 0 : this.round(netPrime * 0.5),
+          paidOwnShare: isClose ? netPrime : this.round(netPrime * 0.5),
+        };
+      });
+      const holdbacks = history.slice(0, 2).reduce((s, h) => s + h.held, 0);
+      const cur = history[history.length - 1];
+      const isClose = monthInQuarter === 3;
+      // Paid at the end of the selected month.
+      const paidThisMonth = this.round(isClose ? cur.netPrime + holdbacks : cur.paidOwnShare);
+      // Holdbacks accumulated in the reserve so far this quarter (released
+      // at the end of month 3).
+      const quarterlyReserve = this.round(holdbacks);
+      return {
+        employeeId: id,
+        fullName: `${emp.firstName ?? ''} ${emp.lastName ?? ''}`.trim(),
+        grossPrime: cur.grossPrime,
+        retourShare: cur.retourShare,
+        netMonthlyPrime: cur.netPrime,
+        paidThisMonth,
+        heldThisMonth: cur.held,
+        quarterlyReserve,
+        // Month 3: actual payout. Months 1–2: what the reserve will add to the
+        // month-3 payout (month-3's own net prime is not known yet).
+        month3TotalPayout: isClose ? paidThisMonth : quarterlyReserve,
+        history,
+      };
+    });
+
+    return {
+      year,
+      month,
+      quarter,
+      monthInQuarter,
+      isQuarterClose: monthInQuarter === 3,
+      activeEmployeeCount: activeCount,
+      totalRetourLoss: current.totalRetourLoss,
+      perEmployeeDeduction: current.perEmployeeDeduction,
+      employees: rows,
+      totals: {
+        grossPrime: this.round(rows.reduce((s, r) => s + r.grossPrime, 0)),
+        netMonthlyPrime: this.round(rows.reduce((s, r) => s + r.netMonthlyPrime, 0)),
+        paidThisMonth: this.round(rows.reduce((s, r) => s + r.paidThisMonth, 0)),
+        quarterlyReserve: this.round(rows.reduce((s, r) => s + r.quarterlyReserve, 0)),
+      },
     };
   }
 
