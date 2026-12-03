@@ -12,6 +12,11 @@ export class SubCategory extends Document {
 
   @Prop({ default: true })
   active: boolean;
+
+  // Photo shown on every article card of this sub-category in the shop POS
+  // (base64 data URL compressed client-side, or an asset URL).
+  @Prop({ default: '' })
+  image: string;
 }
 
 export const SubCategorySchema = SchemaFactory.createForClass(SubCategory);

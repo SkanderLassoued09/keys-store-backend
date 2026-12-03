@@ -17,4 +17,10 @@ export class CreateSubCategoryDto {
     required: false,
   })
   active?: boolean;
+
+  @ApiProperty({
+    description: 'Sub-category image (base64 data URL or URL)',
+    required: false,
+  })
+  image?: string;
 }

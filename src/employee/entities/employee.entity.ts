@@ -25,6 +25,10 @@ export class Employee extends Document {
 
   @Prop({ default: true })
   isActive: boolean;
+
+  // Profile photo (base64 data URL) shown on the POS employee picker.
+  @Prop({ default: '' })
+  image: string;
 }
 
 export const EmployeeSchema = SchemaFactory.createForClass(Employee);

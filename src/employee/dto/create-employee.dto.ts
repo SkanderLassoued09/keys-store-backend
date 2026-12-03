@@ -37,4 +37,10 @@ export class CreateEmployeeDto {
     required: false,
   })
   isActive?: boolean;
+
+  @ApiProperty({
+    description: 'Profile photo (base64 data URL)',
+    required: false,
+  })
+  image?: string;
 }

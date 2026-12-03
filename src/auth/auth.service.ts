@@ -195,7 +195,10 @@ export class AuthService implements OnModuleInit {
       username: user.username,
       role: user.role,
       displayName: user.displayName,
-      employee: user.employee ? String(user.employee) : null,
+      // listUsers() populates employee: keep returning the id either way.
+      employee: user.employee
+        ? String((user.employee as { _id?: unknown })._id ?? user.employee)
+        : null,
     };
     return {
       token: signJwt(payload, JWT_SECRET, TOKEN_TTL_SEC),
