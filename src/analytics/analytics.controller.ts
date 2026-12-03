@@ -22,6 +22,22 @@ export class AnalyticsController {
     return this.analyticsService.employees(startDate, endDate);
   }
 
+  @Get('employee-stats')
+  @ApiOperation({
+    summary:
+      'Statistique Employé: per-employee article/service revenue + primes, advances, material purchases, base salary and net remaining for [from, to]',
+  })
+  @ApiQuery({ name: 'from', required: false, type: String })
+  @ApiQuery({ name: 'to', required: false, type: String })
+  @ApiQuery({ name: 'employeeId', required: false, type: String })
+  employeeStats(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('employeeId') employeeId?: string,
+  ) {
+    return this.analyticsService.employeeStats(from, to, employeeId);
+  }
+
   @Get('business')
   @ApiOperation({
     summary:

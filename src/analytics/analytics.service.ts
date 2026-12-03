@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { WorkOrder } from '../work-order/entities/work-order.entity';
 import { EmployeeLedger } from '../employee-ledger/entities/employee-ledger.entity';
 import { WorkTask } from '../work-task/entities/work-task.entity';
@@ -32,6 +32,106 @@ export class AnalyticsService {
     @InjectModel(ArticleReturn.name)
     private readonly returnModel: Model<ArticleReturn>,
   ) {}
+
+  // Statistique Employé. Revenue and prime split by entryType; return rows
+  // (negative) are left out of revenue but their prime (0/negative) is not
+  // counted either. netRemaining = salary + primes − (advances + purchases).
+  async employeeStats(from?: string, to?: string, employeeId?: string) {
+    const start = from ? new Date(from) : (() => {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), 1);
+    })();
+    const end = to ? new Date(to) : new Date();
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('Dates invalides.');
+    }
+    if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) end.setHours(23, 59, 59, 999);
+    if (start > end) {
+      throw new BadRequestException('La date de début doit précéder la date de fin.');
+    }
+    if (employeeId && !Types.ObjectId.isValid(employeeId)) {
+      throw new BadRequestException('Employé invalide.');
+    }
+    const empFilter = employeeId ? new Types.ObjectId(employeeId) : null;
+
+    const isReturn = { $in: ['$transactionType', RETURN_TYPES] };
+    const isService = { $eq: ['$entryType', 'service'] };
+    const sumIf = (cond: any, field: string) => ({
+      $sum: { $cond: [cond, { $ifNull: [field, 0] }, 0] },
+    });
+
+    const [employees, woAgg, ledgerAgg] = await Promise.all([
+      this.employeeModel
+        .find(empFilter ? { _id: empFilter } : { isActive: { $ne: false } })
+        .select('firstName lastName salary image')
+        .lean()
+        .exec(),
+      this.workOrderModel
+        .aggregate([
+          {
+            $match: {
+              employee: empFilter ?? { $ne: null },
+              createdAt: { $gte: start, $lte: end },
+              refunded: { $ne: true },
+            },
+          },
+          {
+            $group: {
+              _id: '$employee',
+              articlesRevenue: sumIf({ $and: [{ $not: [isReturn] }, { $not: [isService] }] }, '$price'),
+              articlesPrime: sumIf({ $and: [{ $not: [isReturn] }, { $not: [isService] }] }, '$calculatedPrime'),
+              servicesRevenue: sumIf({ $and: [{ $not: [isReturn] }, isService] }, '$price'),
+              servicesPrime: sumIf({ $and: [{ $not: [isReturn] }, isService] }, '$calculatedPrime'),
+            },
+          },
+        ])
+        .exec(),
+      this.ledgerModel
+        .aggregate([
+          {
+            $match: {
+              ...(empFilter ? { employee: empFilter } : {}),
+              date: { $gte: start, $lte: end },
+            },
+          },
+          {
+            $group: {
+              _id: '$employee',
+              avanceSalaire: sumIf({ $eq: ['$type', 'SALARY_ADVANCE'] }, '$amount'),
+              achatMateriel: sumIf({ $eq: ['$type', 'MATERIAL_PURCHASE'] }, '$amount'),
+            },
+          },
+        ])
+        .exec(),
+    ]);
+
+    const r = (v: number) => Math.round((Number(v) || 0) * 1000) / 1000;
+    const wo = new Map(woAgg.map((x: any) => [String(x._id), x]));
+    const lg = new Map(ledgerAgg.map((x: any) => [String(x._id), x]));
+    const rows = employees.map((e: any) => {
+      const w: any = wo.get(String(e._id)) ?? {};
+      const l: any = lg.get(String(e._id)) ?? {};
+      const row = {
+        employeeId: String(e._id),
+        fullName: `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim(),
+        image: e.image || '',
+        articlesRevenue: r(w.articlesRevenue),
+        articlesPrime: r(w.articlesPrime),
+        servicesRevenue: r(w.servicesRevenue),
+        servicesPrime: r(w.servicesPrime),
+        avanceSalaire: r(l.avanceSalaire),
+        achatMateriel: r(l.achatMateriel),
+        baseSalary: r(e.salary),
+        netRemaining: 0,
+      };
+      row.netRemaining = r(
+        row.baseSalary + row.articlesPrime + row.servicesPrime - row.avanceSalaire - row.achatMateriel,
+      );
+      return row;
+    });
+    rows.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return { from: start, to: end, employees: rows };
+  }
 
   // One pass per collection (4 aggregations total, NOT per-employee), merged
   // in-memory keyed by employee id — no N+1, all raw math done server-side.
