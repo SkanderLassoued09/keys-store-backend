@@ -2,7 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import { DOCUMENT_TYPES } from '../entities/bills.entity';
 
 export class CreateDocumentDto {
-  @ApiProperty({ enum: DOCUMENT_TYPES, description: 'BL, BC or FACTURE' })
+  @ApiProperty({
+    enum: DOCUMENT_TYPES,
+    description: 'BL, BC, FACTURE or DEVIS',
+  })
   type: string;
 
   @ApiProperty({
@@ -37,4 +40,20 @@ export class CreateDocumentDto {
 
   @ApiProperty({ required: false, description: 'File as a base64 data URI' })
   fileData?: string;
+
+  @ApiProperty({
+    required: false,
+    description: 'Generated Facture/Devis: client name (free text)',
+  })
+  clientName?: string;
+
+  @ApiProperty({ required: false, description: 'Client matricule fiscal' })
+  clientMf?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Generated Facture/Devis printable content (lines, tax mode, totals…)',
+  })
+  content?: Record<string, any>;
 }

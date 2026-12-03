@@ -18,7 +18,15 @@ export class DocumentService {
   async create(dto: CreateDocumentDto): Promise<Bills> {
     if (!DOCUMENT_TYPES.includes(dto?.type as any)) {
       throw new BadRequestException(
-        'Type de document invalide (BL, BC ou FACTURE).',
+        'Type de document invalide (BL, BC, FACTURE ou DEVIS).',
+      );
+    }
+    if (dto.content && typeof dto.content === 'object') {
+      return this.createGenerated(dto);
+    }
+    if (dto.type === 'DEVIS') {
+      throw new BadRequestException(
+        'Un devis doit être généré depuis la caisse.',
       );
     }
     const hasClient = !!dto.client;
@@ -51,10 +59,56 @@ export class DocumentService {
     return { ...rest, hasFile: !!fileData } as any;
   }
 
+  // Facture / Devis generated in the shop: the number is assigned here
+  // (FAC-YYYY-0001 / DEV-YYYY-0001) so two tills never get the same one.
+  private async createGenerated(dto: CreateDocumentDto): Promise<Bills> {
+    if (dto.type !== 'FACTURE' && dto.type !== 'DEVIS') {
+      throw new BadRequestException(
+        'Seules les factures et devis sont générés.',
+      );
+    }
+    if (dto.client && !isValidObjectId(dto.client)) {
+      throw new BadRequestException('Identifiant client invalide.');
+    }
+    const lines = Array.isArray(dto.content?.lines) ? dto.content.lines : [];
+    if (!lines.length) {
+      throw new BadRequestException('Le document ne contient aucune ligne.');
+    }
+    const date = dto.date ? new Date(dto.date) : new Date();
+    const prefix = `${dto.type === 'FACTURE' ? 'FAC' : 'DEV'}-${date.getFullYear()}-`;
+    const last = await this.billsModel
+      .findOne({ generated: true, number: { $regex: `^${prefix}\\d+$` } })
+      .sort({ number: -1 })
+      .select('number')
+      .lean()
+      .exec();
+    const seq = last ? parseInt(last.number.slice(prefix.length), 10) + 1 : 1;
+    const number = prefix + String(seq).padStart(4, '0');
+    const amount = Number(dto.amount);
+    const doc = await this.billsModel.create({
+      type: dto.type,
+      number,
+      date,
+      amount: Number.isFinite(amount) && amount >= 0 ? amount : undefined,
+      notes: dto.notes?.trim() || undefined,
+      client: dto.client || undefined,
+      generated: true,
+      clientName: dto.clientName?.trim() || undefined,
+      clientMf: dto.clientMf?.trim() || undefined,
+      content: { ...dto.content, number, date: date.toISOString() },
+    });
+    return doc.toObject() as unknown as Bills;
+  }
+
   // List without file payloads (they can be MBs each); `hasFile` flags them.
-  async findAll(filter: { client?: string; provider?: string }) {
+  async findAll(filter: {
+    client?: string;
+    provider?: string;
+    generated?: boolean;
+  }) {
     // Refs are stored as strings in this DB (project-wide); match both forms.
     const match: Record<string, unknown> = {};
+    if (filter.generated) match.generated = true;
     for (const key of ['client', 'provider'] as const) {
       const id = filter[key];
       if (id === undefined) continue;

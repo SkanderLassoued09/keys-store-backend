@@ -29,11 +29,21 @@ export class DocumentController {
   })
   @ApiQuery({ name: 'client', required: false })
   @ApiQuery({ name: 'provider', required: false })
+  @ApiQuery({
+    name: 'generated',
+    required: false,
+    description: 'true: only shop Factures/Devis',
+  })
   findAll(
     @Query('client') client?: string,
     @Query('provider') provider?: string,
+    @Query('generated') generated?: string,
   ) {
-    return this.documentService.findAll({ client, provider });
+    return this.documentService.findAll({
+      client,
+      provider,
+      generated: generated === 'true',
+    });
   }
 
   @Get(':id')

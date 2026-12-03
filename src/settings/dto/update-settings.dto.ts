@@ -15,4 +15,10 @@ export class UpdateSettingsDto {
     default: 0,
   })
   articleCommissionPercent?: number;
+
+  @ApiProperty({
+    description: 'Shop matricule fiscal (printed on factures)',
+    required: false,
+  })
+  shopMf?: string;
 }

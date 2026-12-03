@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
-export const DOCUMENT_TYPES = ['BL', 'BC', 'FACTURE'] as const;
+export const DOCUMENT_TYPES = ['BL', 'BC', 'FACTURE', 'DEVIS'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 // A tracked business document (bon de livraison, bon de commande, facture)
@@ -36,6 +36,21 @@ export class Bills extends Document {
 
   @Prop()
   fileData: string;
+
+  // Facture / Devis generated from the shop POS: free-text client (may not be
+  // a Client record) and the full printable content so it can be reprinted.
+  // Pure documents: they never create work orders or touch stock.
+  @Prop({ default: false, index: true })
+  generated: boolean;
+
+  @Prop()
+  clientName: string;
+
+  @Prop()
+  clientMf: string;
+
+  @Prop({ type: Object })
+  content: Record<string, any>;
 }
 
 export const Billsschema = SchemaFactory.createForClass(Bills);

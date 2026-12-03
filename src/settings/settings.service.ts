@@ -37,6 +37,9 @@ export class SettingsService {
         Number(updateSettingsDto.articleCommissionPercent) || 0,
       );
     }
+    if (typeof updateSettingsDto.shopMf === 'string') {
+      sanitized.shopMf = updateSettingsDto.shopMf.trim();
+    }
     return this.settingsModel
       .findOneAndUpdate({}, { $set: sanitized }, { new: true, upsert: true })
       .exec();

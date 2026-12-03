@@ -12,6 +12,10 @@ export class Settings extends Document {
   // per-article rate).
   @Prop({ default: 0, min: 0 })
   articleCommissionPercent: number;
+
+  // Shop matricule fiscal printed on generated Factures / Devis.
+  @Prop({ default: '' })
+  shopMf: string;
 }
 
 export const SettingsSchema = SchemaFactory.createForClass(Settings);
