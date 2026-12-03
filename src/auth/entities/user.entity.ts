@@ -1,7 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
-export type UserRole = 'admin' | 'employee';
+export type UserRole = 'admin' | 'employee' | 'registrar';
+export const USER_ROLES: UserRole[] = ['admin', 'employee', 'registrar'];
 
 // Login accounts. Password is stored as an scrypt hash (salt:hash), never in
 // clear. An 'employee' account is optionally linked to an Employee record so
@@ -14,7 +15,7 @@ export class User extends Document {
   @Prop({ required: true })
   passwordHash: string;
 
-  @Prop({ enum: ['admin', 'employee'], default: 'employee' })
+  @Prop({ enum: ['admin', 'employee', 'registrar'], default: 'employee' })
   role: UserRole;
 
   @Prop({ default: '' })

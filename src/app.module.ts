@@ -18,6 +18,7 @@ import { SettingsModule } from './settings/settings.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { AuthModule } from './auth/auth.module';
 import { InventoryItemsModule } from './inventory-items/inventory-items.module';
+import { RegistrationModule } from './registration/registration.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { InventoryItemsModule } from './inventory-items/inventory-items.module';
     AnalyticsModule,
     AuthModule,
     InventoryItemsModule,
+    RegistrationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

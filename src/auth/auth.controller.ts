@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { CurrentUser, Public, Roles } from './auth.decorators';
+import { AnyRole, CurrentUser, Public, Roles } from './auth.decorators';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -15,19 +15,25 @@ export class AuthController {
     return this.authService.login(dto?.username, dto?.password);
   }
 
+  @AnyRole()
   @Get('me')
   @ApiOperation({ summary: 'Current authenticated user' })
   me(@CurrentUser() user: any) {
     return this.authService.me(user.sub);
   }
 
+  @AnyRole()
   @Post('change-password')
   @ApiOperation({ summary: 'Change own password' })
   changePassword(
     @CurrentUser() user: any,
     @Body() dto: { oldPassword?: string; newPassword?: string },
   ) {
-    return this.authService.changePassword(user.sub, dto?.oldPassword, dto?.newPassword);
+    return this.authService.changePassword(
+      user.sub,
+      dto?.oldPassword,
+      dto?.newPassword,
+    );
   }
 
   // ===== Owner-only user management =====
@@ -47,7 +53,9 @@ export class AuthController {
 
   @Roles('admin')
   @Patch('users/:id')
-  @ApiOperation({ summary: 'Update / deactivate / reset a login account (owner only)' })
+  @ApiOperation({
+    summary: 'Update / deactivate / reset a login account (owner only)',
+  })
   updateUser(@Param('id') id: string, @Body() dto: any) {
     return this.authService.updateUser(id, dto);
   }

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { User } from './entities/user.entity';
+import { User, USER_ROLES, UserRole } from './entities/user.entity';
 import { JWT_SECRET, TOKEN_TTL_SEC } from './auth.constants';
 import { hashPassword, signJwt, verifyPassword } from './crypto.util';
 
@@ -44,7 +44,11 @@ export class AuthService implements OnModuleInit {
     const user = await this.userModel
       .findOne({ username: String(username).toLowerCase().trim() })
       .exec();
-    if (!user || !user.isActive || !verifyPassword(password, user.passwordHash)) {
+    if (
+      !user ||
+      !user.isActive ||
+      !verifyPassword(password, user.passwordHash)
+    ) {
       throw new UnauthorizedException('Identifiants invalides.');
     }
     return this.buildSession(user);
@@ -74,9 +78,13 @@ export class AuthService implements OnModuleInit {
   }
 
   async createUser(dto: any) {
-    const username = String(dto?.username ?? '').toLowerCase().trim();
+    const username = String(dto?.username ?? '')
+      .toLowerCase()
+      .trim();
     const password = String(dto?.password ?? '');
-    const role = dto?.role === 'admin' ? 'admin' : 'employee';
+    const role: UserRole = USER_ROLES.includes(dto?.role)
+      ? dto.role
+      : 'employee';
 
     if (!username || username.length < 3) {
       throw new BadRequestException(
@@ -84,7 +92,9 @@ export class AuthService implements OnModuleInit {
       );
     }
     if (password.length < 4) {
-      throw new BadRequestException('Mot de passe trop court (min. 4 caractères).');
+      throw new BadRequestException(
+        'Mot de passe trop court (min. 4 caractères).',
+      );
     }
     const exists = await this.userModel.findOne({ username }).exec();
     if (exists) {
@@ -135,7 +145,7 @@ export class AuthService implements OnModuleInit {
       }
       user.isActive = dto.isActive;
     }
-    if (dto?.role === 'admin' || dto?.role === 'employee') user.role = dto.role;
+    if (USER_ROLES.includes(dto?.role)) user.role = dto.role;
     if (typeof dto?.displayName === 'string') {
       user.displayName = dto.displayName.trim();
     }
@@ -147,7 +157,9 @@ export class AuthService implements OnModuleInit {
     }
     if (dto?.newPassword) {
       if (String(dto.newPassword).length < 4) {
-        throw new BadRequestException('Mot de passe trop court (min. 4 caractères).');
+        throw new BadRequestException(
+          'Mot de passe trop court (min. 4 caractères).',
+        );
       }
       user.passwordHash = hashPassword(String(dto.newPassword));
     }
@@ -156,14 +168,20 @@ export class AuthService implements OnModuleInit {
     return this.safe(user);
   }
 
-  async changePassword(userId: string, oldPassword?: string, newPassword?: string) {
+  async changePassword(
+    userId: string,
+    oldPassword?: string,
+    newPassword?: string,
+  ) {
     const user = await this.userModel.findById(userId).exec();
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
     if (!oldPassword || !verifyPassword(oldPassword, user.passwordHash)) {
       throw new UnauthorizedException('Mot de passe actuel incorrect.');
     }
     if (!newPassword || String(newPassword).length < 4) {
-      throw new BadRequestException('Nouveau mot de passe trop court (min. 4 caractères).');
+      throw new BadRequestException(
+        'Nouveau mot de passe trop court (min. 4 caractères).',
+      );
     }
     user.passwordHash = hashPassword(String(newPassword));
     await user.save();
