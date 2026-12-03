@@ -24,7 +24,14 @@ export class EmployeeLedgerService {
       throw new BadRequestException('Employé invalide.');
     }
     const type = dto.type;
-    if (!['MATERIAL_BORROW', 'PERSONAL_USE', 'SALARY_ADVANCE'].includes(type)) {
+    if (
+      ![
+        'MATERIAL_BORROW',
+        'PERSONAL_USE',
+        'SALARY_ADVANCE',
+        'MATERIAL_PURCHASE',
+      ].includes(type)
+    ) {
       throw new BadRequestException('Type de mouvement invalide.');
     }
 
@@ -47,6 +54,10 @@ export class EmployeeLedgerService {
       payload.amount = this.roundMoney(amount);
       const created = await this.ledgerModel.create(payload);
       return this.findOne(String(created._id));
+    }
+
+    if (type === 'MATERIAL_PURCHASE') {
+      return this.createPurchase(dto, payload);
     }
 
     // MATERIAL_BORROW / PERSONAL_USE decrement shop stock with the same atomic
@@ -95,6 +106,90 @@ export class EmployeeLedgerService {
       await this.articleModel
         .updateOne({ _id: dto.article }, { $inc: { shopQuantity: qty } })
         .exec();
+      throw err;
+    }
+  }
+
+  // Achat matériel: several articles at a custom employee price. Each line
+  // decrements shop stock atomically ($gte guard); on any failure the lines
+  // already taken are put back.
+  private async createPurchase(dto: CreateEmployeeLedgerDto, payload: any) {
+    const raw = Array.isArray(dto.items) ? dto.items : [];
+    if (!raw.length) {
+      throw new BadRequestException('Ajoutez au moins un article.');
+    }
+    const lines = raw.map((l) => ({
+      article: String(l?.article ?? ''),
+      quantity: Number(l?.quantity ?? 0),
+      employeePrice: Number(l?.employeePrice ?? 0),
+    }));
+    for (const l of lines) {
+      if (!Types.ObjectId.isValid(l.article)) {
+        throw new BadRequestException('Article invalide.');
+      }
+      if (!Number.isInteger(l.quantity) || l.quantity <= 0) {
+        throw new BadRequestException('Quantité invalide (doit être > 0).');
+      }
+      if (!Number.isFinite(l.employeePrice) || l.employeePrice < 0) {
+        throw new BadRequestException('Prix employé invalide.');
+      }
+    }
+
+    const taken: { article: string; quantity: number }[] = [];
+    const rollback = () =>
+      Promise.all(
+        taken.map((t) =>
+          this.articleModel
+            .updateOne(
+              { _id: t.article },
+              { $inc: { shopQuantity: t.quantity } },
+            )
+            .exec(),
+        ),
+      );
+
+    const items: any[] = [];
+    try {
+      for (const l of lines) {
+        const updated = await this.articleModel
+          .findOneAndUpdate(
+            { _id: l.article, shopQuantity: { $gte: l.quantity } },
+            { $inc: { shopQuantity: -l.quantity } },
+            { new: true },
+          )
+          .exec();
+        if (!updated) {
+          const existing = await this.articleModel
+            .findById(l.article)
+            .select('reference shopQuantity')
+            .exec();
+          if (!existing) throw new NotFoundException('Article introuvable.');
+          throw new ConflictException(
+            `Stock magasin insuffisant pour: ${existing.reference} (disponible: ${existing.shopQuantity}, demandé: ${l.quantity}).`,
+          );
+        }
+        taken.push({ article: l.article, quantity: l.quantity });
+        const u = updated as any;
+        items.push({
+          article: l.article,
+          articleLabel:
+            [u.marque, u.reference].filter(Boolean).join('  ') ||
+            String(u.reference ?? ''),
+          quantity: l.quantity,
+          employeePrice: this.roundMoney(l.employeePrice),
+          totalAmount: this.roundMoney(l.employeePrice * l.quantity),
+        });
+      }
+      payload.items = items;
+      payload.quantity = items.reduce((s, i) => s + i.quantity, 0);
+      payload.amount = this.roundMoney(
+        items.reduce((s, i) => s + i.totalAmount, 0),
+      );
+      payload.date = new Date();
+      const created = await this.ledgerModel.create(payload);
+      return this.findOne(String(created._id));
+    } catch (err) {
+      await rollback();
       throw err;
     }
   }

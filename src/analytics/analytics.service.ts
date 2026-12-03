@@ -99,7 +99,7 @@ export class AnalyticsService {
             materialsBorrowedValue: {
               $sum: {
                 $cond: [
-                  { $eq: ['$type', 'MATERIAL_BORROW'] },
+                  { $in: ['$type', ['MATERIAL_BORROW', 'MATERIAL_PURCHASE']] },
                   { $ifNull: ['$amount', 0] },
                   0,
                 ],
@@ -448,7 +448,7 @@ export class AnalyticsService {
                 materialsBorrowedValue: {
                   $sum: {
                     $cond: [
-                      { $eq: ['$type', 'MATERIAL_BORROW'] },
+                      { $in: ['$type', ['MATERIAL_BORROW', 'MATERIAL_PURCHASE']] },
                       { $ifNull: ['$amount', 0] },
                       0,
                     ],

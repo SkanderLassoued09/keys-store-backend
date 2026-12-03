@@ -6,7 +6,12 @@ export class CreateEmployeeLedgerDto {
   employee: string;
 
   @ApiProperty({
-    enum: ['MATERIAL_BORROW', 'PERSONAL_USE', 'SALARY_ADVANCE'],
+    enum: [
+      'MATERIAL_BORROW',
+      'PERSONAL_USE',
+      'SALARY_ADVANCE',
+      'MATERIAL_PURCHASE',
+    ],
   })
   type: LedgerType;
 
@@ -16,11 +21,26 @@ export class CreateEmployeeLedgerDto {
   })
   article?: string;
 
-  @ApiProperty({ description: 'Quantity taken from shop stock', required: false, default: 0 })
+  @ApiProperty({
+    description: 'Quantity taken from shop stock',
+    required: false,
+    default: 0,
+  })
   quantity?: number;
 
-  @ApiProperty({ description: 'Advance amount (SALARY_ADVANCE only)', required: false, default: 0 })
+  @ApiProperty({
+    description: 'Advance amount (SALARY_ADVANCE only)',
+    required: false,
+    default: 0,
+  })
   amount?: number;
+
+  @ApiProperty({
+    description:
+      'MATERIAL_PURCHASE lines: { article, quantity, employeePrice } (label and total are computed)',
+    required: false,
+  })
+  items?: { article: string; quantity: number; employeePrice: number }[];
 
   @ApiProperty({ required: false })
   notes?: string;
