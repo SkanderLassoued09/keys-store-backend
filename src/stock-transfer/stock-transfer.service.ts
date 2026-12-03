@@ -33,6 +33,10 @@ export class StockTransferService {
     if (dto.employeeId && !Types.ObjectId.isValid(dto.employeeId)) {
       throw new BadRequestException('Référence employé invalide.');
     }
+    const batchId =
+      typeof dto.batchId === 'string' && dto.batchId.trim()
+        ? dto.batchId.trim().slice(0, 64)
+        : null;
 
     const before = await this.articleModel
       .findById(dto.articleId)
@@ -68,6 +72,7 @@ export class StockTransferService {
         oldShop: before.shopQuantity,
         newShop: updated.shopQuantity,
         employee: dto.employeeId ?? null,
+        batchId,
       });
     } catch (err) {
       console.error('Stock transfer history insert failed', err);

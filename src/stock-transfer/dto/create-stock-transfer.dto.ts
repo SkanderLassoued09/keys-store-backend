@@ -12,4 +12,10 @@ export class CreateStockTransferDto {
     required: false,
   })
   employeeId?: string;
+
+  @ApiProperty({
+    description: 'Optional id shared by all lines of one bulk transfer (pack)',
+    required: false,
+  })
+  batchId?: string;
 }

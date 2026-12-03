@@ -39,6 +39,11 @@ export class StockTransfer {
 
   @Prop({ default: 'Magasin' })
   targetLocation: string;
+
+  // Shared by every line sent together in one bulk transfer ("pack"), so the
+  // history can show them as one group. Null for older single transfers.
+  @Prop({ type: String, default: null, index: true })
+  batchId: string | null;
 }
 
 export const StockTransferSchema = SchemaFactory.createForClass(StockTransfer);
