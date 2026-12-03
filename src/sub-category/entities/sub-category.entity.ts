@@ -17,6 +17,11 @@ export class SubCategory extends Document {
   // (base64 data URL compressed client-side, or an asset URL).
   @Prop({ default: '' })
   image: string;
+
+  // Background colour of this sub-category's POS article cards (hex, e.g.
+  // #DBEAFE). Empty = white.
+  @Prop({ default: '' })
+  color: string;
 }
 
 export const SubCategorySchema = SchemaFactory.createForClass(SubCategory);

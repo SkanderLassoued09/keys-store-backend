@@ -23,4 +23,10 @@ export class CreateSubCategoryDto {
     required: false,
   })
   image?: string;
+
+  @ApiProperty({
+    description: 'POS article card background colour (hex, e.g. #DBEAFE)',
+    required: false,
+  })
+  color?: string;
 }
