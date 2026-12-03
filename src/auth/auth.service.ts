@@ -168,6 +168,34 @@ export class AuthService implements OnModuleInit {
     return this.safe(user);
   }
 
+  // Removes only the login account (the linked Employee record stays).
+  async deleteUser(id: string, currentUserId: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Utilisateur introuvable.');
+    }
+    if (id === currentUserId) {
+      throw new BadRequestException(
+        'Vous ne pouvez pas supprimer votre propre compte.',
+      );
+    }
+    const user = await this.userModel.findById(id).exec();
+    if (!user) throw new NotFoundException('Utilisateur introuvable.');
+    if (user.role === 'admin') {
+      const otherAdmins = await this.userModel.countDocuments({
+        role: 'admin',
+        isActive: true,
+        _id: { $ne: user._id },
+      });
+      if (otherAdmins === 0) {
+        throw new BadRequestException(
+          'Impossible de supprimer le dernier administrateur actif.',
+        );
+      }
+    }
+    await this.userModel.deleteOne({ _id: user._id }).exec();
+    return { message: 'Utilisateur supprimé.' };
+  }
+
   async changePassword(
     userId: string,
     oldPassword?: string,

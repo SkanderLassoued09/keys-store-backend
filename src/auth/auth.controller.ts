@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { AnyRole, CurrentUser, Public, Roles } from './auth.decorators';
@@ -58,5 +66,15 @@ export class AuthController {
   })
   updateUser(@Param('id') id: string, @Body() dto: any) {
     return this.authService.updateUser(id, dto);
+  }
+
+  @Roles('admin')
+  @Delete('users/:id')
+  @ApiOperation({
+    summary:
+      'Delete a login account (owner only; not your own, not the last admin)',
+  })
+  deleteUser(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.authService.deleteUser(id, String(user?.sub ?? ''));
   }
 }
